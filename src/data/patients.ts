@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { normalizeArabic } from "@/lib/transliterate";
 import { toIqd, type Currency } from "@/lib/money";
-import { findTest, type CatalogTest } from "@/data/catalog";
+import { findTest, type CatalogTest, type TestKind } from "@/data/catalog";
 
 const STORE_KEY = "lm.patients.v2";
 
@@ -12,6 +12,9 @@ export type BiName = { ar: string; en: string };
  * A test booked on a visit. The catalogue price is only a reference, so the
  * amount actually agreed at the counter is stored here together with the
  * currency it was quoted in and its dinar equivalent at the house rate.
+ *
+ * Two sides of the money are kept apart: `price` is what the patient is
+ * charged, `labCost` is what the performing lab bills PMP for the same line.
  */
 export type PatientCharge = {
   id: string;
@@ -21,9 +24,20 @@ export type PatientCharge = {
   nameAr: string;
   provider: string;
   providerAr: string;
+  /** In-house work carries no outside invoice; a referral is settled. */
+  kind: TestKind;
   price: number;
   currency: Currency;
   amountIqd: number;
+  /** Lab-to-lab price agreed for this line, in `labCurrency`. */
+  labCost: number;
+  labCurrency: Currency;
+  labCostIqd: number;
+  /**
+   * The second half of a couple's DUO test, booked at zero because its partner
+   * line already carries the fee. It is never billed or costed again.
+   */
+  duo: boolean;
   /** Hand-entered by the front desk when the test is booked. */
   expectedRelease: string;
   addedOn: string;
@@ -78,6 +92,9 @@ export type ChargeDraft = {
   testId: string;
   price: number;
   currency: Currency;
+  /** Lab-to-lab price for this line; ignored when the price is zero. */
+  labCost: number;
+  labCurrency: Currency;
   expectedRelease: string;
 };
 
@@ -169,12 +186,54 @@ export function chargesTotal(patient: Patient): number {
   );
 }
 
+/**
+ * What the performing labs and the bench cost PMP for this patient. DUO second
+ * halves contribute nothing: their cost sits on the partner line.
+ */
+export function labCostTotal(patient: Patient): number {
+  return activeCharges(patient).reduce(
+    (sum, charge) => sum + (charge.duo ? 0 : charge.labCostIqd),
+    0,
+  );
+}
+
 export function paidTotal(patient: Patient): number {
   return patient.payments.reduce((sum, payment) => sum + payment.amountIqd, 0);
 }
 
 export function balanceOf(patient: Patient): number {
   return chargesTotal(patient) - paidTotal(patient);
+}
+
+/**
+ * The line a zero-priced DUO half rides on: the same test, booked the same day
+ * on this patient or on someone else in the household, at a real price.
+ */
+export function duoPartnerOf(
+  all: Patient[],
+  patient: Patient,
+  charge: PatientCharge,
+): { patient: Patient; charge: PatientCharge } | null {
+  if (!charge.duo) return null;
+  const headId = patient.householdOf ?? patient.id;
+  const family = all.filter(
+    (entry) =>
+      entry.id === headId ||
+      entry.householdOf === headId ||
+      entry.id === patient.id,
+  );
+
+  for (const peer of family) {
+    for (const line of peer.charges) {
+      if (line.id === charge.id) continue;
+      if (line.status === "cancelled") continue;
+      if (line.testId !== charge.testId) continue;
+      if (line.addedOn !== charge.addedOn) continue;
+      if (line.duo) continue;
+      return { patient: peer, charge: line };
+    }
+  }
+  return null;
 }
 
 /** The receipt already issued to this patient on that day, if any. */
@@ -307,6 +366,14 @@ function buildCharge(
   test: CatalogTest,
   addedOn: string,
 ): PatientCharge {
+  // A line typed in at zero is the second half of a couple's DUO test: the
+  // partner line already carries both the fee and the lab's invoice, so this
+  // one must never add a cost of its own. Forcing it here rather than in the
+  // form means no screen can book a double charge by accident.
+  const duo = draft.price === 0;
+  const labCost = duo ? 0 : draft.labCost;
+  const labCurrency = duo ? draft.currency : draft.labCurrency;
+
   return {
     id: `${patientId}-C${String(serial).padStart(3, "0")}`,
     testId: test.id,
@@ -315,9 +382,14 @@ function buildCharge(
     nameAr: test.nameAr,
     provider: test.provider,
     providerAr: test.providerAr,
+    kind: test.kind,
     price: draft.price,
     currency: draft.currency,
     amountIqd: toIqd(draft.price, draft.currency),
+    labCost,
+    labCurrency,
+    labCostIqd: toIqd(labCost, labCurrency),
+    duo,
     expectedRelease: draft.expectedRelease,
     addedOn,
     status: "active",
@@ -331,7 +403,7 @@ function daysAgo(days: number): string {
   return toDateKey(date);
 }
 
-function seedPatients(): Patient[] {
+export function seedPatients(): Patient[] {
   const drafts: {
     key: string;
     /** Key of the patient this relative was registered under. */
@@ -339,6 +411,8 @@ function seedPatients(): Patient[] {
     draft: Omit<PatientDraft, "householdOf">;
     tests: string[];
     cancelled?: number[];
+    /** Indexes booked at zero — the second half of a couple's DUO test. */
+    zero?: number[];
     paid: { amount: number; currency: Currency; method: PaymentMethod } | null;
   }[] = [
     {
@@ -354,7 +428,7 @@ function seedPatients(): Patient[] {
         phone: "+964 770 481 2233",
         email: "ahmad.hassan@example.iq",
       },
-      tests: ["T-CBC", "T-LFT", "T-VITD", "T-FERR"],
+      tests: ["T-CBC", "T-LFT", "T-VITD", "T-FERR", "T-DUO"],
       cancelled: [3],
       paid: { amount: 60000, currency: "IQD", method: "cash" },
     },
@@ -372,7 +446,8 @@ function seedPatients(): Patient[] {
         phone: "+964 770 481 2244",
         email: "",
       },
-      tests: ["T-CBC", "T-VITB12"],
+      tests: ["T-CBC", "T-VITB12", "T-DUO"],
+      zero: [2],
       paid: null,
     },
     {
@@ -470,13 +545,16 @@ function seedPatients(): Patient[] {
     entry.tests.forEach((testId, index) => {
       const test = findTest(testId);
       if (!test) return;
+      const free = entry.zero?.includes(index) ?? false;
       const charge = buildCharge(
         id,
         index + 1,
         {
           testId,
-          price: test.pmpPrice,
+          price: free ? 0 : test.pmpPrice,
           currency: test.currency,
+          labCost: test.providerPrice,
+          labCurrency: test.currency,
           expectedRelease: addDays(visitDate, test.turnaroundDays),
         },
         test,
@@ -515,24 +593,56 @@ function seedPatients(): Patient[] {
   return patients;
 }
 
+/**
+ * Fills in the lab-to-lab side of a line written before settlements existed.
+ * The catalogue is the only reference available, so it is used as the agreed
+ * cost — except on a zero-priced DUO half, which must stay costless.
+ */
+function migrateCharge(charge: PatientCharge): PatientCharge {
+  const test = findTest(charge.testId);
+  const duo = charge.duo ?? charge.price === 0;
+  const kind =
+    charge.kind ??
+    test?.kind ??
+    (charge.provider === "PMP In-house" ? "in_house" : "referral");
+
+  if (charge.labCostIqd !== undefined && charge.duo !== undefined) {
+    return { ...charge, kind };
+  }
+
+  const labCurrency = charge.labCurrency ?? test?.currency ?? charge.currency;
+  const labCost = duo ? 0 : (charge.labCost ?? test?.providerPrice ?? 0);
+
+  return {
+    ...charge,
+    kind,
+    duo,
+    labCost,
+    labCurrency,
+    labCostIqd: toIqd(labCost, labCurrency),
+  };
+}
+
 function read(): Patient[] | null {
   try {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Patient[];
     if (!Array.isArray(parsed)) return null;
-    // Records written before households and cancellations existed are still
-    // readable, so nothing typed at the counter is lost on an upgrade.
+    // Records written before households, cancellations and lab costs existed
+    // are still readable, so nothing typed at the counter is lost on upgrade.
     return parsed.map((patient) => ({
       ...patient,
       householdOf: patient.householdOf ?? null,
       phone: patient.phone ?? "",
       email: patient.email ?? "",
-      charges: (patient.charges ?? []).map((charge) => ({
-        ...charge,
-        status: charge.status ?? "active",
-        cancelledOn: charge.cancelledOn ?? null,
-      })),
+      charges: (patient.charges ?? []).map((charge) =>
+        migrateCharge({
+          ...charge,
+          status: charge.status ?? "active",
+          cancelledOn: charge.cancelledOn ?? null,
+        }),
+      ),
       payments: patient.payments ?? [],
     }));
   } catch {

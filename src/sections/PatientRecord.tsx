@@ -62,6 +62,7 @@ export function PatientRecord({
   head,
   canManage,
   canBook,
+  canSeeLabPrice,
   onEdit,
   onDelete,
   onAddVisit,
@@ -74,6 +75,8 @@ export function PatientRecord({
   head: Patient | null;
   canManage: boolean;
   canBook: boolean;
+  /** Inter-lab prices reach the desk that settles with the performing labs. */
+  canSeeLabPrice: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onAddVisit: () => void;
@@ -249,6 +252,14 @@ export function PatientRecord({
                     >
                       {t.patients.expectedRelease}
                     </th>
+                    {canSeeLabPrice && (
+                      <th
+                        scope="col"
+                        className="label-caps text-ink-soft pb-2.5 text-end font-normal"
+                      >
+                        {t.visit.labApplied}
+                      </th>
+                    )}
                     <th
                       scope="col"
                       className="label-caps text-ink-soft pb-2.5 text-end font-normal"
@@ -279,6 +290,11 @@ export function PatientRecord({
                             {lang === "ar"
                               ? charge.providerAr
                               : charge.provider}
+                            {" · "}
+                            {charge.kind === "in_house"
+                              ? t.visit.kindInHouse
+                              : t.visit.kindReferral}
+                            {charge.duo && ` · ${t.settlements.duoZero}`}
                           </span>
                         </td>
                         <td className="tnum text-ink-soft py-2.5 pe-4 text-[14px] whitespace-nowrap">
@@ -292,6 +308,20 @@ export function PatientRecord({
                             </span>
                           )}
                         </td>
+                        {canSeeLabPrice && (
+                          <td
+                            className={[
+                              "tnum text-ink-soft py-2.5 pe-4 text-end text-[14px] whitespace-nowrap",
+                              dead ? "text-ink-faint line-through" : "",
+                            ].join(" ")}
+                          >
+                            {charge.duo ? (
+                              <span className="text-ink-faint">—</span>
+                            ) : (
+                              formatAmount(charge.labCost, charge.labCurrency)
+                            )}
+                          </td>
+                        )}
                         <td
                           className={[
                             "tnum py-2.5 text-end text-[15px] whitespace-nowrap",

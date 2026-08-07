@@ -1,11 +1,17 @@
 import { normalizeArabic } from "@/lib/transliterate";
 import type { Currency } from "@/lib/money";
 
+/** Work done on the bench, or a sample sent out to a performing lab. */
+export type TestKind = "in_house" | "referral";
+
+export const TEST_KINDS: TestKind[] = ["in_house", "referral"];
+
 /**
  * A catalogue line is a reference sheet, not a price list the front desk is
- * held to: `providerPrice` is what the performing lab bills PMP and
- * `pmpPrice` is the counter price, both quoted in the provider's currency.
- * The amount actually charged is typed in per visit.
+ * held to. Two prices are kept apart on purpose: `providerPrice` is the
+ * lab-to-lab price the performing lab bills PMP, and `pmpPrice` is what the
+ * patient is quoted. Both are in the provider's currency, and the amounts
+ * actually applied are typed in per visit.
  */
 export type CatalogTest = {
   id: string;
@@ -14,11 +20,19 @@ export type CatalogTest = {
   nameAr: string;
   provider: string;
   providerAr: string;
+  kind: TestKind;
   currency: Currency;
+  /** Lab-to-lab price: what the performing lab charges PMP. */
   providerPrice: number;
+  /** Counter price: what the patient is quoted. */
   pmpPrice: number;
   /** Seeds the expected release date; the front desk can always override it. */
   turnaroundDays: number;
+  /**
+   * Sold once for a couple. The second half is booked at zero so it is never
+   * billed or costed twice.
+   */
+  duoPair?: boolean;
 };
 
 export const CATALOG: CatalogTest[] = [
@@ -29,6 +43,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "صورة دم كاملة",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 6000,
     pmpPrice: 10000,
@@ -41,6 +56,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "سرعة ترسيب الدم",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 2500,
     pmpPrice: 5000,
@@ -53,6 +69,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فصيلة الدم وعامل ريسوس",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 2000,
     pmpPrice: 5000,
@@ -65,6 +82,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "سكر الدم الصائم",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 2000,
     pmpPrice: 5000,
@@ -77,6 +95,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "السكر التراكمي (HbA1c)",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 9000,
     pmpPrice: 17500,
@@ -89,6 +108,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "صورة الدهون",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 10000,
     pmpPrice: 20000,
@@ -101,6 +121,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "وظائف الكبد",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 11000,
     pmpPrice: 22500,
@@ -113,6 +134,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "وظائف الكلى",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 10000,
     pmpPrice: 20000,
@@ -125,6 +147,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص إدرار عام",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 2500,
     pmpPrice: 6000,
@@ -137,6 +160,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص براز عام",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 2500,
     pmpPrice: 6000,
@@ -149,6 +173,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "الفيريتين في المصل",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 14000,
     pmpPrice: 25000,
@@ -161,6 +186,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "دراسة الحديد (حديد، سعة الربط)",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 15000,
     pmpPrice: 28000,
@@ -173,6 +199,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص الغدة الدرقية (TSH, T3, T4)",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 22000,
     pmpPrice: 40000,
@@ -185,6 +212,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فيتامين د (25-OH)",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 24000,
     pmpPrice: 42500,
@@ -197,6 +225,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فيتامين ب 12",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 18000,
     pmpPrice: 32500,
@@ -209,6 +238,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "مستضد البروستاتا (PSA)",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 20000,
     pmpPrice: 37500,
@@ -221,6 +251,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "هرمون الحمل الكمي (Beta hCG)",
     provider: "Al-Rafidain Reference Lab",
     providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 18000,
     pmpPrice: 32500,
@@ -233,6 +264,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص الهرمونات النسائية (FSH, LH, E2, PRL)",
     provider: "Baghdad Medical Reference",
     providerAr: "بغداد الطبي المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 45000,
     pmpPrice: 80000,
@@ -245,6 +277,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "المستضد السطحي لالتهاب الكبد ب",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 7000,
     pmpPrice: 15000,
@@ -257,6 +290,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "الأجسام المضادة لالتهاب الكبد سي",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 8000,
     pmpPrice: 17500,
@@ -269,6 +303,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "مستضد الملوية البوابية (براز)",
     provider: "PMP In-house",
     providerAr: "مختبر PMP",
+    kind: "in_house",
     currency: "IQD",
     providerPrice: 9000,
     pmpPrice: 18000,
@@ -281,6 +316,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "زرع وحساسية",
     provider: "Baghdad Medical Reference",
     providerAr: "بغداد الطبي المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 20000,
     pmpPrice: 35000,
@@ -293,6 +329,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "علم الأمراض النسيجي (خزعة صغيرة)",
     provider: "Baghdad Medical Reference",
     providerAr: "بغداد الطبي المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 70000,
     pmpPrice: 120000,
@@ -305,6 +342,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "مسحة عنق الرحم (خلوي)",
     provider: "Baghdad Medical Reference",
     providerAr: "بغداد الطبي المرجعي",
+    kind: "referral",
     currency: "IQD",
     providerPrice: 32000,
     pmpPrice: 55000,
@@ -317,6 +355,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "الأجسام المضادة للنواة (ANA)",
     provider: "Gulf Diagnostics",
     providerAr: "الخليج للتشخيص",
+    kind: "referral",
     currency: "USD",
     providerPrice: 22,
     pmpPrice: 38,
@@ -329,6 +368,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص الداء البطني (tTG IgA, IgG)",
     provider: "Gulf Diagnostics",
     providerAr: "الخليج للتشخيص",
+    kind: "referral",
     currency: "USD",
     providerPrice: 30,
     pmpPrice: 52,
@@ -341,6 +381,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "تحليل الصبغيات (دم محيطي)",
     provider: "Gulf Diagnostics",
     providerAr: "الخليج للتشخيص",
+    kind: "referral",
     currency: "USD",
     providerPrice: 85,
     pmpPrice: 145,
@@ -353,6 +394,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "تسلسل جينات BRCA1/2",
     provider: "Anadolu Genetics",
     providerAr: "الأناضول للوراثة",
+    kind: "referral",
     currency: "USD",
     providerPrice: 320,
     pmpPrice: 480,
@@ -365,6 +407,7 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص ما قبل الولادة غير الجراحي",
     provider: "Anadolu Genetics",
     providerAr: "الأناضول للوراثة",
+    kind: "referral",
     currency: "USD",
     providerPrice: 210,
     pmpPrice: 340,
@@ -377,15 +420,54 @@ export const CATALOG: CatalogTest[] = [
     nameAr: "فحص الحساسية (40 مثيرًا)",
     provider: "Gulf Diagnostics",
     providerAr: "الخليج للتشخيص",
+    kind: "referral",
     currency: "USD",
     providerPrice: 60,
     pmpPrice: 98,
     turnaroundDays: 8,
   },
+  {
+    id: "T-DUO",
+    code: "DUO",
+    name: "Couple Karyotype (DUO)",
+    nameAr: "تحليل الصبغيات للزوجين (DUO)",
+    provider: "Gulf Diagnostics",
+    providerAr: "الخليج للتشخيص",
+    kind: "referral",
+    currency: "USD",
+    providerPrice: 150,
+    pmpPrice: 240,
+    turnaroundDays: 21,
+    duoPair: true,
+  },
+  {
+    id: "T-DUO-THAL",
+    code: "DUO-THAL",
+    name: "Couple Thalassaemia Screen (DUO)",
+    nameAr: "فحص الثلاسيميا للزوجين (DUO)",
+    provider: "Al-Rafidain Reference Lab",
+    providerAr: "مختبر الرافدين المرجعي",
+    kind: "referral",
+    currency: "IQD",
+    providerPrice: 38000,
+    pmpPrice: 65000,
+    turnaroundDays: 4,
+    duoPair: true,
+  },
 ];
 
 export function findTest(id: string): CatalogTest | undefined {
   return CATALOG.find((test) => test.id === id);
+}
+
+/** The performing labs PMP actually settles invoices with. */
+export function referralProviders(): { en: string; ar: string }[] {
+  const seen = new Map<string, string>();
+  for (const test of CATALOG) {
+    if (test.kind !== "referral") continue;
+    if (!seen.has(test.provider)) seen.set(test.provider, test.providerAr);
+  }
+  return [...seen].map(([en, ar]) => ({ en, ar }));
 }
 
 /** Matches the code, either name, or the performing provider. */

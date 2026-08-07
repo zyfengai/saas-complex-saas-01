@@ -29,6 +29,9 @@ type Line = {
   testId: string;
   price: string;
   currency: Currency;
+  /** Lab-to-lab price for this line; hidden from roles without the right. */
+  labCost: string;
+  labCurrency: Currency;
   expectedRelease: string;
 };
 
@@ -65,12 +68,15 @@ export function VisitModal({
   onClose,
   patient,
   canCollect,
+  canSeeLabPrice,
   onSubmit,
 }: {
   open: boolean;
   onClose: () => void;
   patient: Patient | null;
   canCollect: boolean;
+  /** Inter-lab prices are shown to the desk that pays the performing labs. */
+  canSeeLabPrice: boolean;
   onSubmit: (visit: VisitDraft) => VisitResult;
 }) {
   const { t, lang, date } = useI18n();
@@ -121,6 +127,8 @@ export function VisitModal({
         testId,
         price: String(test.pmpPrice),
         currency: test.currency,
+        labCost: String(test.providerPrice),
+        labCurrency: test.currency,
         expectedRelease: addDays(toDateKey(new Date()), test.turnaroundDays),
       },
     ]);
@@ -173,6 +181,8 @@ export function VisitModal({
         testId: line.testId,
         price: parseAmount(line.price) ?? 0,
         currency: line.currency,
+        labCost: parseAmount(line.labCost) ?? 0,
+        labCurrency: line.labCurrency,
         expectedRelease: line.expectedRelease,
       })),
       payment,
@@ -244,9 +254,11 @@ export function VisitModal({
                   <th className="label-caps text-ink-soft hidden py-2.5 pe-3 text-start font-normal sm:table-cell">
                     {t.visit.provider}
                   </th>
-                  <th className="label-caps text-ink-soft hidden py-2.5 pe-3 text-end font-normal sm:table-cell">
-                    {t.visit.providerPrice}
-                  </th>
+                  {canSeeLabPrice && (
+                    <th className="label-caps text-ink-soft hidden py-2.5 pe-3 text-end font-normal sm:table-cell">
+                      {t.visit.providerPrice}
+                    </th>
+                  )}
                   <th className="label-caps text-ink-soft py-2.5 pe-3 text-end font-normal">
                     {t.visit.pmpPrice}
                   </th>
@@ -278,9 +290,11 @@ export function VisitModal({
                       <td className="text-ink-soft hidden py-2.5 pe-3 text-[14px] sm:table-cell">
                         {lang === "ar" ? test.providerAr : test.provider}
                       </td>
-                      <td className="tnum text-ink-soft hidden py-2.5 pe-3 text-end text-[14px] whitespace-nowrap sm:table-cell">
-                        {formatAmount(test.providerPrice, test.currency)}
-                      </td>
+                      {canSeeLabPrice && (
+                        <td className="tnum text-ink-soft hidden py-2.5 pe-3 text-end text-[14px] whitespace-nowrap sm:table-cell">
+                          {formatAmount(test.providerPrice, test.currency)}
+                        </td>
+                      )}
                       <td className="tnum py-2.5 pe-3 text-end text-[14px] whitespace-nowrap">
                         {formatAmount(test.pmpPrice, test.currency)}
                       </td>
@@ -327,6 +341,10 @@ export function VisitModal({
               const test = findTest(line.testId);
               if (!test) return null;
               const price = parseAmount(line.price);
+              // A line typed in at zero is the second half of a couple's DUO
+              // test: the partner already carries both the fee and the lab's
+              // invoice, so this one stops costing anything.
+              const isDuo = price === 0;
               return (
                 <li key={line.testId} className="py-4">
                   <div className="flex items-start justify-between gap-4">
@@ -336,6 +354,10 @@ export function VisitModal({
                       </p>
                       <p className="text-ink-faint text-[12.5px]">
                         {lang === "ar" ? test.providerAr : test.provider}
+                        {" · "}
+                        {test.kind === "in_house"
+                          ? t.visit.kindInHouse
+                          : t.visit.kindReferral}
                       </p>
                     </div>
                     <button
@@ -384,6 +406,11 @@ export function VisitModal({
                           ≈ {formatAmount(toIqd(price, "USD"), "IQD")}
                         </p>
                       )}
+                      {test.duoPair && !isDuo && (
+                        <p className="text-ink-faint mt-1.5 text-[12.5px]">
+                          {t.visit.duoHint}
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -402,7 +429,48 @@ export function VisitModal({
                         className={`${INPUT} mt-1.5`}
                       />
                     </div>
+
+                    {canSeeLabPrice && (
+                      <div>
+                        <label className="label-caps text-ink-soft block">
+                          {t.visit.labApplied}
+                        </label>
+                        <div className="mt-1.5 flex gap-2">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="any"
+                            dir="ltr"
+                            autoComplete="off"
+                            disabled={isDuo}
+                            value={isDuo ? "0" : line.labCost}
+                            onChange={(e) =>
+                              patchLine(line.testId, {
+                                labCost: e.target.value,
+                              })
+                            }
+                            className={`${INPUT} tnum ${
+                              isDuo ? "text-ink-faint bg-paper-deep" : ""
+                            }`}
+                          />
+                          <CurrencySelect
+                            label={t.visit.labApplied}
+                            value={line.labCurrency}
+                            onChange={(labCurrency) =>
+                              patchLine(line.testId, { labCurrency })
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
+
+                  {isDuo && (
+                    <p className="border-amber bg-amber-wash text-ink mt-3 border-s-2 px-3.5 py-2.5 text-[12.5px]">
+                      {t.visit.duoNotice}
+                    </p>
+                  )}
                 </li>
               );
             })}

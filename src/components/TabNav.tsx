@@ -5,6 +5,7 @@ export const TABS = [
   "orders",
   "results",
   "patients",
+  "settlements",
   "inventory",
   "reports",
 ] as const;

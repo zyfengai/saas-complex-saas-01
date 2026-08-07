@@ -227,3 +227,22 @@ export function IconWhatsApp(props: IconProps) {
     </Base>
   );
 }
+
+export function IconBank(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M3.25 9.5L12 4.25l8.75 5.25" />
+      <path d="M5.5 9.9v8.1M9.85 9.9v8.1M14.15 9.9v8.1M18.5 9.9v8.1" />
+      <path d="M3.25 19.75h17.5" />
+    </Base>
+  );
+}
+
+export function IconExchange(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M3.75 8.75h15l-3.5-3.5" />
+      <path d="M20.25 15.25h-15l3.5 3.5" />
+    </Base>
+  );
+}

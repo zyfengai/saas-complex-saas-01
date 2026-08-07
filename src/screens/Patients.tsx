@@ -58,6 +58,7 @@ export function Patients() {
   const canManage = can("patients.manage");
   const canBook = can("orders.create");
   const canCollect = can("payments.collect");
+  const canSeeLabPrice = can("suppliers.view");
 
   // Families stay together in the ledger: the patient a household was opened
   // under, then everyone filed beneath them.
@@ -288,6 +289,7 @@ export function Patients() {
                           head={head}
                           canManage={canManage}
                           canBook={canBook}
+                          canSeeLabPrice={canSeeLabPrice}
                           onEdit={() => {
                             setFormFor(patient);
                             setMemberOf(null);
@@ -333,6 +335,7 @@ export function Patients() {
         open={visitOpen}
         patient={visitPatient}
         canCollect={canCollect}
+        canSeeLabPrice={canSeeLabPrice}
         onClose={() => setVisitOpen(false)}
         onSubmit={submitVisit}
       />

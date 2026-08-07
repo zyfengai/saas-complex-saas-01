@@ -12,6 +12,7 @@ import { Patients } from "@/screens/Patients";
 import { PinGate } from "@/screens/PinGate";
 import { Placeholder } from "@/screens/Placeholder";
 import { Results } from "@/screens/Results";
+import { Settlements } from "@/screens/Settlements";
 import { SystemGate } from "@/screens/SystemGate";
 
 function Workspace() {
@@ -36,6 +37,8 @@ function Workspace() {
           <Patients />
         ) : tab === "results" ? (
           <Results />
+        ) : tab === "settlements" ? (
+          <Settlements />
         ) : (
           <Placeholder key={tab} title={t.nav[tab]} />
         )}

@@ -16,7 +16,10 @@ export type Permission =
   | "results.review"
   | "payments.collect"
   | "payments.refund"
+  | "suppliers.view"
+  | "suppliers.settle"
   | "finance.view"
+  | "finance.profit"
   | "finance.manage"
   | "inventory.view"
   | "inventory.manage"
@@ -36,7 +39,10 @@ const ALL_PERMISSIONS: Permission[] = [
   "results.review",
   "payments.collect",
   "payments.refund",
+  "suppliers.view",
+  "suppliers.settle",
   "finance.view",
+  "finance.profit",
   "finance.manage",
   "inventory.view",
   "inventory.manage",
@@ -49,6 +55,11 @@ const ALL_PERMISSIONS: Permission[] = [
 /**
  * Admin Ibrahim (super_admin) holds every permission, including the exclusive
  * right to change the system password and any user's PIN.
+ *
+ * Lab-to-lab prices and settlement work reach the sub-admin and the front desk
+ * (`suppliers.*`), because they are the ones who pay the performing labs. The
+ * margin those prices imply stays behind `finance.profit`, which only Admin
+ * Ibrahim holds.
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   super_admin: ALL_PERMISSIONS,
@@ -59,6 +70,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "orders.create",
     "results.view",
     "payments.collect",
+    "suppliers.view",
+    "suppliers.settle",
     "finance.view",
     "inventory.view",
     "reports.view",
@@ -86,6 +99,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "orders.create",
     "results.view",
     "payments.collect",
+    "suppliers.view",
+    "suppliers.settle",
   ],
 };
 
