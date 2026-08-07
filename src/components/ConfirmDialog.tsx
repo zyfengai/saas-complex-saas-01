@@ -1,5 +1,12 @@
 import { Modal } from "@/components/Modal";
 
+/** Red is kept for destructive acts; signing off and handing over are not. */
+const TONE = {
+  danger: "bg-clay text-paper hover:bg-ink",
+  affirm: "bg-moss text-paper hover:bg-ink",
+  notice: "bg-amber text-paper hover:bg-ink",
+};
+
 export function ConfirmDialog({
   open,
   onClose,
@@ -9,6 +16,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   detail,
+  tone = "danger",
 }: {
   open: boolean;
   onClose: () => void;
@@ -18,6 +26,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   cancelLabel: string;
   detail?: string;
+  tone?: keyof typeof TONE;
 }) {
   return (
     <Modal open={open} onClose={onClose} title={title}>
@@ -35,7 +44,7 @@ export function ConfirmDialog({
             onConfirm();
             onClose();
           }}
-          className="bg-clay text-paper hover:bg-ink flex-1 px-5 py-3.5 text-[15px] transition-colors duration-200"
+          className={`flex-1 px-5 py-3.5 text-[15px] transition-colors duration-200 ${TONE[tone]}`}
         >
           {confirmLabel}
         </button>

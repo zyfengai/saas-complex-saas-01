@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { roleCan, USERS, type LabUser, type Permission } from "./roles";
-import { verifyPin, verifySystemPassword } from "./store";
+import { pinReference, verifyPin, verifySystemPassword } from "./store";
 import { IdleProvider } from "./IdleContext";
 
 export const IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -21,6 +21,11 @@ export type AuthPhase = "system" | "pin" | "locked" | "ready";
 type AuthValue = {
   phase: AuthPhase;
   user: LabUser | null;
+  /**
+   * Stamp of the PIN this session was opened with, written onto every audit
+   * line. The PIN itself is never held anywhere.
+   */
+  pinRef: string;
   /** The user waiting at the PIN prompt, if one was already selected. */
   pendingUser: LabUser | null;
   unlockSystem: (password: string) => Promise<boolean>;
@@ -47,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The signed-in identity lives in memory only. A refresh always returns to
   // the PIN prompt, and the PIN itself is never persisted anywhere.
   const [user, setUser] = useState<LabUser | null>(null);
+  const [pinRef, setPinRef] = useState("");
   const [locked, setLocked] = useState(false);
 
   const phase: AuthPhase = !systemUnlocked
@@ -84,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const ok = await verifyPin(target.id, pin);
       if (ok) {
         setUser(target);
+        setPinRef(await pinReference(target.id));
         setLocked(false);
       }
       return ok;
@@ -95,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     setUser(null);
+    setPinRef("");
     setLocked(false);
     setPendingUser(null);
   }, []);
@@ -108,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       phase,
       user,
+      pinRef,
       pendingUser,
       unlockSystem,
       selectUser,
@@ -119,6 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       phase,
       user,
+      pinRef,
       pendingUser,
       unlockSystem,
       selectUser,

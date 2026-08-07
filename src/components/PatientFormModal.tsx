@@ -65,6 +65,8 @@ export function PatientFormModal({
         dob: patient.dob,
         visitDate: patient.visitDate,
         referringDoctor: patient.referringDoctor,
+        phone: patient.phone,
+        email: patient.email,
         householdOf: patient.householdOf,
       });
       setManual({
@@ -81,6 +83,7 @@ export function PatientFormModal({
         surname: under.surname,
         visitDate: under.visitDate || toDateKey(new Date()),
         referringDoctor: under.referringDoctor,
+        phone: under.phone,
         householdOf: under.id,
       });
       setManual({
@@ -246,7 +249,23 @@ export function PatientFormModal({
             setDraft((prev) => ({ ...prev, referringDoctor: value }))
           }
         />
+        <Field
+          label={t.patients.phone}
+          dir="ltr"
+          value={draft.phone}
+          onChange={(value) => setDraft((prev) => ({ ...prev, phone: value }))}
+        />
+        <Field
+          label={t.patients.email}
+          dir="ltr"
+          value={draft.email}
+          onChange={(value) => setDraft((prev) => ({ ...prev, email: value }))}
+        />
       </div>
+
+      <p className="text-ink-faint mt-3 text-[13px]">
+        {t.patients.contactHint}
+      </p>
 
       {!editing && (
         <p className="text-ink-faint mt-5 text-[13px]">

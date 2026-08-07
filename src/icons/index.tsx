@@ -151,3 +151,79 @@ export function IconTranslate(props: IconProps) {
     </Base>
   );
 }
+
+export function IconFlask(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M9.75 3.75h4.5" />
+      <path d="M10.5 3.75v5.6L5.6 17.4c-.7 1.2.1 2.85 1.55 2.85h9.7c1.45 0 2.25-1.65 1.55-2.85L13.5 9.35V3.75" />
+      <path d="M7.9 14.25h8.2" />
+    </Base>
+  );
+}
+
+export function IconFile(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M13.5 3.75H7a1.5 1.5 0 0 0-1.5 1.5v13.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V8.75z" />
+      <path d="M13.5 3.75v5h5" />
+      <path d="M8.75 13h6.5M8.75 16.25h4.5" />
+    </Base>
+  );
+}
+
+export function IconUpload(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 15.5V4.25" />
+      <path d="M8 8.25L12 4.25l4 4" />
+      <path d="M4.75 15.5v2.75a1.5 1.5 0 0 0 1.5 1.5h11.5a1.5 1.5 0 0 0 1.5-1.5V15.5" />
+    </Base>
+  );
+}
+
+export function IconDownload(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 4.25V15.5" />
+      <path d="M8 11.5l4 4 4-4" />
+      <path d="M4.75 15.5v2.75a1.5 1.5 0 0 0 1.5 1.5h11.5a1.5 1.5 0 0 0 1.5-1.5V15.5" />
+    </Base>
+  );
+}
+
+export function IconEye(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M2.75 12s3.4-5.75 9.25-5.75S21.25 12 21.25 12s-3.4 5.75-9.25 5.75S2.75 12 2.75 12z" />
+      <circle cx="12" cy="12" r="2.4" />
+    </Base>
+  );
+}
+
+export function IconClock(props: IconProps) {
+  return (
+    <Base {...props}>
+      <circle cx="12" cy="12" r="8.25" />
+      <path d="M12 7.25V12l3 1.75" />
+    </Base>
+  );
+}
+
+export function IconMail(props: IconProps) {
+  return (
+    <Base {...props}>
+      <rect x="3.25" y="5.5" width="17.5" height="13" rx="1.5" />
+      <path d="M3.75 7l8.25 6 8.25-6" />
+    </Base>
+  );
+}
+
+export function IconWhatsApp(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M4.4 19.6l1.1-3.75A7.75 7.75 0 1 1 8.4 18.6z" />
+      <path d="M9.4 9.15c.35-.1.65 0 .85.4l.6 1.2c.15.3.1.6-.1.85l-.4.5c.55 1.1 1.45 2 2.55 2.55l.5-.4c.25-.2.55-.25.85-.1l1.2.6c.4.2.5.5.4.85-.2.75-.9 1.25-1.7 1.2-2.9-.2-5.3-2.6-5.5-5.5-.05-.8.45-1.5 1.2-1.7z" />
+    </Base>
+  );
+}

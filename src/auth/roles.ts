@@ -10,6 +10,7 @@ export type Permission =
   | "patients.manage"
   | "orders.view"
   | "orders.create"
+  | "results.view"
   | "results.enter"
   | "results.upload"
   | "results.review"
@@ -29,6 +30,7 @@ const ALL_PERMISSIONS: Permission[] = [
   "patients.manage",
   "orders.view",
   "orders.create",
+  "results.view",
   "results.enter",
   "results.upload",
   "results.review",
@@ -55,6 +57,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "patients.manage",
     "orders.view",
     "orders.create",
+    "results.view",
     "payments.collect",
     "finance.view",
     "inventory.view",
@@ -64,16 +67,24 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   technician: [
     "patients.view",
     "orders.view",
+    "results.view",
     "results.enter",
     "results.upload",
     "inventory.view",
   ],
-  doctor: ["patients.view", "orders.view", "results.review", "reports.view"],
+  doctor: [
+    "patients.view",
+    "orders.view",
+    "results.view",
+    "results.review",
+    "reports.view",
+  ],
   staff: [
     "patients.view",
     "patients.manage",
     "orders.view",
     "orders.create",
+    "results.view",
     "payments.collect",
   ],
 };

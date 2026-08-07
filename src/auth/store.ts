@@ -120,3 +120,19 @@ export async function updatePin(
   write(updated);
   cache = updated;
 }
+
+/**
+ * A short, non-reversible reference to the PIN that signed an action.
+ *
+ * Audit lines have to show that an edit was made under someone's PIN, but a
+ * PIN itself is never held in readable form anywhere in this system, so the
+ * log carries this stamp instead. It is taken from the stored digest, so it
+ * identifies the PIN in force at the time and changes the moment that PIN is
+ * reset, while revealing nothing that could be typed at the prompt.
+ */
+export async function pinReference(userId: string): Promise<string> {
+  const store = await ensureStore();
+  const hash = store.pinHashes[userId];
+  if (!hash) return "----";
+  return hash.slice(0, 4).toUpperCase();
+}

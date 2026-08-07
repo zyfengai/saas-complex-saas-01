@@ -55,6 +55,9 @@ export type Patient = {
   dob: string;
   visitDate: string;
   referringDoctor: string;
+  /** Where results are announced from; both are optional at the counter. */
+  phone: string;
+  email: string;
   /**
    * Families are received together, so a relative is a full patient record in
    * its own right, with its own number and ledger, pointing at the patient it
@@ -102,6 +105,8 @@ export const EMPTY_DRAFT: PatientDraft = {
   dob: "",
   visitDate: "",
   referringDoctor: "",
+  phone: "",
+  email: "",
   householdOf: null,
 };
 
@@ -272,6 +277,8 @@ export function searchPatients(patients: Patient[], query: string): Patient[] {
       patient.spouse.en,
       patient.referringDoctor,
       patient.visitDate,
+      patient.phone,
+      patient.email,
       ...patient.payments.map((payment) => payment.receiptNo),
     ]
       .join(" ")
@@ -344,6 +351,8 @@ function seedPatients(): Patient[] {
         dob: "1990-03-18",
         visitDate: daysAgo(0),
         referringDoctor: "Dr. Lina Darwish",
+        phone: "+964 770 481 2233",
+        email: "ahmad.hassan@example.iq",
       },
       tests: ["T-CBC", "T-LFT", "T-VITD", "T-FERR"],
       cancelled: [3],
@@ -360,6 +369,8 @@ function seedPatients(): Patient[] {
         dob: "1992-07-05",
         visitDate: daysAgo(0),
         referringDoctor: "Dr. Lina Darwish",
+        phone: "+964 770 481 2244",
+        email: "",
       },
       tests: ["T-CBC", "T-VITB12"],
       paid: null,
@@ -375,6 +386,8 @@ function seedPatients(): Patient[] {
         dob: "2016-02-20",
         visitDate: daysAgo(0),
         referringDoctor: "Dr. Lina Darwish",
+        phone: "+964 770 481 2233",
+        email: "",
       },
       tests: ["T-GSE", "T-HPYL"],
       paid: null,
@@ -389,6 +402,8 @@ function seedPatients(): Patient[] {
         dob: "1998-11-02",
         visitDate: daysAgo(0),
         referringDoctor: "Dr. Hisham Nassar",
+        phone: "+964 751 902 6677",
+        email: "mariam.khatib@example.iq",
       },
       tests: ["T-TSH", "T-CBC"],
       paid: { amount: 50000, currency: "IQD", method: "card" },
@@ -403,6 +418,8 @@ function seedPatients(): Patient[] {
         dob: "1975-06-27",
         visitDate: daysAgo(1),
         referringDoctor: "Dr. Lina Darwish",
+        phone: "+964 780 334 1190",
+        email: "khaled.darwish@example.iq",
       },
       tests: ["T-HBA1C", "T-LIPID", "T-RFT"],
       paid: { amount: 57500, currency: "IQD", method: "cash" },
@@ -417,6 +434,8 @@ function seedPatients(): Patient[] {
         dob: "1993-01-09",
         visitDate: daysAgo(3),
         referringDoctor: "Dr. Rami Kanaan",
+        phone: "+964 771 556 8842",
+        email: "nour.haddad@example.iq",
       },
       tests: ["T-CELIAC", "T-CBC"],
       paid: { amount: 40, currency: "USD", method: "transfer" },
@@ -431,6 +450,8 @@ function seedPatients(): Patient[] {
         dob: "1962-08-14",
         visitDate: daysAgo(9),
         referringDoctor: "Dr. Hisham Nassar",
+        phone: "+964 750 217 3308",
+        email: "abdullah.masri@example.iq",
       },
       tests: ["T-PSA"],
       paid: { amount: 37500, currency: "IQD", method: "transfer" },
@@ -505,6 +526,8 @@ function read(): Patient[] | null {
     return parsed.map((patient) => ({
       ...patient,
       householdOf: patient.householdOf ?? null,
+      phone: patient.phone ?? "",
+      email: patient.email ?? "",
       charges: (patient.charges ?? []).map((charge) => ({
         ...charge,
         status: charge.status ?? "active",

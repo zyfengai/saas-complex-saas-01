@@ -136,6 +136,8 @@ export function PatientRecord({
               label={t.patients.registeredOn}
               primary={patient.createdAt ? time(patient.createdAt) : ""}
             />
+            <Particular label={t.patients.phone} primary={patient.phone} />
+            <Particular label={t.patients.email} primary={patient.email} />
           </dl>
 
           <h4 className="label-caps text-ink border-line mt-8 mb-1 flex items-baseline justify-between border-b pb-3">
