@@ -591,6 +591,103 @@ export const en = {
     reset: "Restore defaults",
   },
 
+  reports: {
+    eyebrow: "Management",
+    title: "Trading report",
+    introFull:
+      "What the lab took, what the work cost, what it spent to keep running and what it made, month by month and year by year.",
+    introLimited:
+      "What the lab took, what it spent to keep running and what is owed either way. Cost of work and profit are Admin Ibrahim's alone.",
+
+    lockedTitle: "Not your ledger",
+    lockedBody:
+      "Trading figures are kept to the management desk. Your work is on the patients, orders and results pages.",
+    profitLocked:
+      "Cost of work, margin and profit are shown to Admin Ibrahim only.",
+
+    monthly: "By month",
+    yearly: "By year",
+    month: "Month",
+    total: "Total",
+
+    revenue: "Revenue",
+    revenueNote: "Taken at the counter this period, less anything handed back.",
+    collected: "Collected",
+    refunded: "Refunded",
+    credit: "Kept as credit",
+    billed: "Charged",
+    billedNote: "Tests booked this period, paid or not.",
+    tests: "Tests booked",
+    paymentsNote: "payments taken",
+
+    expenses: "Running costs",
+    expensesNote: "Rent, wages, reagents and the rest.",
+
+    directCost: "Cost of work",
+    directCostNote: "Paid to the labs that performed the tests.",
+    stranded: "Of which on cancelled tests",
+    grossProfit: "Gross profit",
+    grossProfitNote: "Revenue less the cost of the work.",
+    netProfit: "Net profit",
+    netProfitNote: "Gross profit less the running costs.",
+    margin: "Net margin",
+
+    owed: "Owed at the close of the period",
+    owedNote:
+      "A position on the closing date, not a total for the period. Reading an older month shows how it stood then.",
+    patientDue: "Owed by patients",
+    supplierDue: "Owed to performing labs",
+    patientCredit: "Credit held for patients",
+
+    byMonth: "Month by month",
+  },
+
+  expenses: {
+    title: "Running costs",
+    subtitle: "What the lab spends outside the cost of the tests themselves.",
+    add: "File a cost",
+    addTitle: "File a running cost",
+    editTitle: "Correct a running cost",
+
+    kind: "Category",
+    kinds: {
+      rent: "Rent",
+      salaries: "Salaries",
+      reagents: "Reagents",
+      consumables: "Consumables",
+      utilities: "Utilities",
+      maintenance: "Maintenance",
+      transport: "Transport",
+      marketing: "Marketing",
+      government: "Licences and fees",
+      other: "Other",
+    },
+
+    date: "Date",
+    amount: "Amount",
+    converted: "In dinars",
+    note: "Note",
+    notePlaceholder: "What this covered",
+    total: "Total for the period",
+
+    save: "File it",
+    saveChanges: "Save changes",
+    edit: "Correct",
+    delete: "Delete",
+    deleteTitle: "Delete this entry",
+    deleteBody:
+      "The cost leaves the book and every report that counted it. This cannot be undone.",
+    deleteConfirm: "Delete it",
+
+    requireAmount: "Enter an amount greater than zero.",
+    requireDate: "A date is required.",
+    empty: "Nothing filed for this period yet.",
+
+    filed: "Cost filed.",
+    updated: "Entry corrected.",
+    deleted: "Entry deleted.",
+  },
+
   common: {
     notAllowed: "Your role does not allow this action.",
     cancel: "Cancel",
@@ -1183,6 +1280,102 @@ export const ar: Dict = {
     savedNote: "تُحفظ التعديلات أثناء الكتابة.",
     done: "تم",
     reset: "استعادة الإعدادات الافتراضية",
+  },
+
+  reports: {
+    eyebrow: "الإدارة",
+    title: "تقرير الأعمال",
+    introFull:
+      "ما حصّله المختبر، وكلفة العمل، وما أنفقه على تشغيله، وما حققه فعليًا، شهرًا بشهر وسنة بسنة.",
+    introLimited:
+      "ما حصّله المختبر، وما أنفقه على تشغيله، وما له وما عليه. أما كلفة العمل والأرباح فللمدير إبراهيم وحده.",
+
+    lockedTitle: "هذا ليس دفترك",
+    lockedBody:
+      "أرقام الأعمال محفوظة لمكتب الإدارة. عملك في صفحات المرضى والطلبات والنتائج.",
+    profitLocked: "كلفة العمل والهامش والأرباح تُعرض للمدير إبراهيم وحده.",
+
+    monthly: "حسب الشهر",
+    yearly: "حسب السنة",
+    month: "الشهر",
+    total: "المجموع",
+
+    revenue: "الإيراد",
+    revenueNote: "ما حُصِّل في هذه الفترة مطروحًا منه ما أُعيد فيها.",
+    collected: "المحصَّل",
+    refunded: "المُعاد",
+    credit: "المحفوظ رصيدًا",
+    billed: "المحمَّل",
+    billedNote: "الفحوصات المسجَّلة في الفترة، مدفوعة أو لا.",
+    tests: "الفحوصات المسجَّلة",
+    paymentsNote: "دفعة محصَّلة",
+
+    expenses: "المصاريف التشغيلية",
+    expensesNote: "الإيجار والرواتب والكواشف وما إليها.",
+
+    directCost: "كلفة العمل",
+    directCostNote: "المدفوع للمختبرات التي نفَّذت الفحوصات.",
+    stranded: "منها على فحوصات ملغاة",
+    grossProfit: "الربح الإجمالي",
+    grossProfitNote: "الإيراد مطروحًا منه كلفة العمل.",
+    netProfit: "صافي الربح",
+    netProfitNote: "الربح الإجمالي مطروحًا منه المصاريف التشغيلية.",
+    margin: "هامش الربح الصافي",
+
+    owed: "المستحقات في ختام الفترة",
+    owedNote:
+      "وضع بتاريخ الإقفال، لا مجموعًا للفترة. وقراءة شهر سابق تُظهر كيف كان الوضع حينها.",
+    patientDue: "على المرضى",
+    supplierDue: "للمختبرات المنفِّذة",
+    patientCredit: "رصيد محفوظ للمرضى",
+
+    byMonth: "شهرًا بشهر",
+  },
+
+  expenses: {
+    title: "المصاريف التشغيلية",
+    subtitle: "ما ينفقه المختبر خارج كلفة الفحوصات نفسها.",
+    add: "تسجيل مصروف",
+    addTitle: "تسجيل مصروف تشغيلي",
+    editTitle: "تصحيح مصروف تشغيلي",
+
+    kind: "التصنيف",
+    kinds: {
+      rent: "الإيجار",
+      salaries: "الرواتب",
+      reagents: "الكواشف",
+      consumables: "المستهلكات",
+      utilities: "الخدمات",
+      maintenance: "الصيانة",
+      transport: "النقل",
+      marketing: "التسويق",
+      government: "الرخص والرسوم",
+      other: "أخرى",
+    },
+
+    date: "التاريخ",
+    amount: "المبلغ",
+    converted: "بالدينار",
+    note: "ملاحظة",
+    notePlaceholder: "ما الذي يغطيه هذا المصروف",
+    total: "مجموع الفترة",
+
+    save: "تسجيل",
+    saveChanges: "حفظ التعديلات",
+    edit: "تصحيح",
+    delete: "حذف",
+    deleteTitle: "حذف هذا القيد",
+    deleteBody:
+      "يخرج المصروف من الدفتر ومن كل تقرير احتسبه. لا يمكن التراجع عن هذا الإجراء.",
+    deleteConfirm: "حذف القيد",
+
+    requireAmount: "أدخل مبلغًا أكبر من صفر.",
+    requireDate: "التاريخ مطلوب.",
+    empty: "لم يُسجَّل شيء لهذه الفترة بعد.",
+
+    filed: "سُجِّل المصروف.",
+    updated: "صُحِّح القيد.",
+    deleted: "حُذف القيد.",
   },
 
   common: {

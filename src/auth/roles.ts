@@ -21,6 +21,8 @@ export type Permission =
   | "finance.view"
   | "finance.profit"
   | "finance.manage"
+  | "expenses.view"
+  | "expenses.manage"
   | "inventory.view"
   | "inventory.manage"
   | "reports.view"
@@ -44,6 +46,8 @@ const ALL_PERMISSIONS: Permission[] = [
   "finance.view",
   "finance.profit",
   "finance.manage",
+  "expenses.view",
+  "expenses.manage",
   "inventory.view",
   "inventory.manage",
   "reports.view",
@@ -60,6 +64,12 @@ const ALL_PERMISSIONS: Permission[] = [
  * (`suppliers.*`), because they are the ones who pay the performing labs. The
  * margin those prices imply stays behind `finance.profit`, which only Admin
  * Ibrahim holds.
+ *
+ * The trading report follows the same line. `reports.view` opens the page and
+ * shows takings, running costs and what is owed either way — the figures the
+ * sub-admin needs to run the desk. Cost of work, margin and every profit
+ * number sit behind `finance.profit` and are Admin Ibrahim's alone. The bench,
+ * the doctor and the front desk get no trading figures at all.
  */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   super_admin: ALL_PERMISSIONS,
@@ -73,6 +83,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "suppliers.view",
     "suppliers.settle",
     "finance.view",
+    "expenses.view",
+    "expenses.manage",
     "inventory.view",
     "reports.view",
     "users.view",
@@ -85,13 +97,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "results.upload",
     "inventory.view",
   ],
-  doctor: [
-    "patients.view",
-    "orders.view",
-    "results.view",
-    "results.review",
-    "reports.view",
-  ],
+  doctor: ["patients.view", "orders.view", "results.view", "results.review"],
   staff: [
     "patients.view",
     "patients.manage",

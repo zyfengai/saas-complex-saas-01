@@ -11,6 +11,7 @@ import { OrderRecord } from "@/screens/OrderRecord";
 import { Patients } from "@/screens/Patients";
 import { PinGate } from "@/screens/PinGate";
 import { Placeholder } from "@/screens/Placeholder";
+import { Reports } from "@/screens/Reports";
 import { Results } from "@/screens/Results";
 import { Settlements } from "@/screens/Settlements";
 import { SystemGate } from "@/screens/SystemGate";
@@ -39,6 +40,8 @@ function Workspace() {
           <Results />
         ) : tab === "settlements" ? (
           <Settlements />
+        ) : tab === "reports" ? (
+          <Reports />
         ) : (
           <Placeholder key={tab} title={t.nav[tab]} />
         )}
