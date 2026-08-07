@@ -1,8 +1,7 @@
-import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import { PaymentModal } from "@/components/PaymentModal";
+import { Toast } from "@/components/Toast";
 import { useI18n } from "@/i18n";
-import { IconCheck } from "@/icons";
 import { PatientHeader } from "@/sections/PatientHeader";
 import { OrderTimeline } from "@/sections/OrderTimeline";
 import { PaymentReceipt } from "@/sections/PaymentReceipt";
@@ -83,21 +82,7 @@ export function OrderRecord() {
         onConfirm={recordPayment}
       />
 
-      <AnimatePresence>
-        {notice && (
-          <motion.div
-            role="status"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            transition={{ duration: 0.24 }}
-            className="bg-ink text-paper fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 px-5 py-3 text-[14px] shadow-[0_18px_40px_-24px_rgba(42,33,26,0.8)]"
-          >
-            <IconCheck width={16} height={16} />
-            {notice}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toast message={notice} />
     </>
   );
 }

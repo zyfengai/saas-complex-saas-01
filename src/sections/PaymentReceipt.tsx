@@ -91,12 +91,7 @@ export function PaymentReceipt({ order }: { order: LabOrder }) {
             <dt className="label-caps text-ink font-semibold">
               {t.receipt.balanceDue}
             </dt>
-            <dd
-              className={[
-                "tnum font-display text-[30px] leading-none sm:text-[34px]",
-                balance > 0 ? "text-clay" : "text-moss",
-              ].join(" ")}
-            >
+            <dd className="tnum font-display text-clay text-[30px] leading-none sm:text-[34px]">
               {money(balance)}
             </dd>
           </div>

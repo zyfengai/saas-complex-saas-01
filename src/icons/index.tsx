@@ -101,3 +101,53 @@ export function IconLedger(props: IconProps) {
     </Base>
   );
 }
+
+export function IconSearch(props: IconProps) {
+  return (
+    <Base {...props}>
+      <circle cx="10.75" cy="10.75" r="6.25" />
+      <path d="M15.4 15.4L20 20" />
+    </Base>
+  );
+}
+
+export function IconPlus(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M12 5.5v13M5.5 12h13" />
+    </Base>
+  );
+}
+
+export function IconPencil(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M15.6 4.9l3.5 3.5L8.6 18.9 4.4 20l1.1-4.2z" />
+      <path d="M13.7 6.8l3.5 3.5" />
+    </Base>
+  );
+}
+
+export function IconTrash(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M4.75 6.75h14.5" />
+      <path d="M9.5 6.75V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.75" />
+      <path d="M6.5 6.75L7.4 20h9.2l.9-13.25" />
+      <path d="M10.5 10.5v5.75M13.5 10.5v5.75" />
+    </Base>
+  );
+}
+
+export function IconTranslate(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M3.75 6.5h8" />
+      <path d="M7.75 4.5v2" />
+      <path d="M9.9 6.5c0 3.4-2.6 6.4-6.15 7.75" />
+      <path d="M5.6 9.4c.9 2 2.6 3.6 4.8 4.4" />
+      <path d="M12.5 20l4-10 4 10" />
+      <path d="M13.9 16.6h5.2" />
+    </Base>
+  );
+}

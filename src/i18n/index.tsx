@@ -65,6 +65,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       hour12: false,
     });
 
+    // A bare YYYY-MM-DD would be read as UTC midnight and can slip a day in
+    // western time zones, so it is anchored to local midnight first.
+    const toDate = (iso: string) =>
+      new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso);
+
     return {
       lang,
       dir,
@@ -72,8 +77,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLang,
       money: (v) => moneyFormat.format(v),
       num: (v) => numFormat.format(v),
-      date: (iso) => dateFormat.format(new Date(iso)),
-      time: (iso) => timeFormat.format(new Date(iso)),
+      date: (iso) => dateFormat.format(toDate(iso)),
+      time: (iso) => timeFormat.format(toDate(iso)),
     };
   }, [lang, dir, setLang]);
 

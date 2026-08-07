@@ -6,6 +6,7 @@ import { TopBar } from "@/components/TopBar";
 import { I18nProvider, useI18n } from "@/i18n";
 import { LockOverlay } from "@/screens/LockOverlay";
 import { OrderRecord } from "@/screens/OrderRecord";
+import { Patients } from "@/screens/Patients";
 import { PinGate } from "@/screens/PinGate";
 import { Placeholder } from "@/screens/Placeholder";
 import { SystemGate } from "@/screens/SystemGate";
@@ -23,6 +24,8 @@ function Workspace() {
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-5 md:px-10">
         {tab === "orders" ? (
           <OrderRecord />
+        ) : tab === "patients" ? (
+          <Patients />
         ) : (
           <Placeholder key={tab} title={t.nav[tab]} />
         )}
