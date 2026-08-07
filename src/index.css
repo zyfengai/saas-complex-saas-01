@@ -1,0 +1,180 @@
+@import "tailwindcss";
+
+@theme {
+  /* Type — from the approved Records Ledger direction */
+  --font-display: "Playfair Display", "Times New Roman", Georgia, serif;
+  --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-arabic: "Noto Naskh Arabic", "Source Serif 4", serif;
+
+  /* Color — sampled from verdent-design/stage1/comp-3-records-ledger.png */
+  --color-paper: #f4ecdd;
+  --color-paper-raised: #f8f2e6;
+  --color-paper-sunk: #ece2ce;
+  --color-ink: #171310;
+  --color-ink-soft: #4c4234;
+  --color-ink-faint: #857a67;
+  --color-rule: #716755;
+  --color-rule-soft: #c0b9aa;
+  --color-accent: #8c231a;
+  --color-accent-soft: #b86055;
+
+  /* Result lifecycle */
+  --color-status-pending: #857a67;
+  --color-status-progress: #2f5d82;
+  --color-status-completed: #2f6b45;
+  --color-status-delivered: #9a7212;
+
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--color-paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background-color: var(--color-paper);
+  background-image: url("/paper-texture.webp");
+  background-size: 1200px auto;
+  background-repeat: repeat;
+  background-attachment: fixed;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-paper);
+}
+
+/* --- Editorial primitives ------------------------------------------------ */
+
+/* Small-caps section label — 10pt, +12% tracking */
+@utility label-caps {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+@utility tabular {
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+.arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+/* Asymmetric page margins, as in the approved direction */
+.page-pad {
+  padding-left: clamp(1.25rem, 2.6vw, 2.5rem);
+  padding-right: clamp(1rem, 2.4vw, 2.25rem);
+}
+
+.masthead-indent {
+  margin-left: 0;
+}
+
+@media (min-width: 1024px) {
+  .masthead-indent {
+    margin-left: clamp(0px, 6vw, 6rem);
+  }
+}
+
+/* Receipts print on a single A4 page */
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff;
+    background-image: none;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body.printing-receipt .app-shell {
+    display: none !important;
+  }
+
+  body.printing-receipt .receipt-overlay {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .receipt-sheet {
+    width: 210mm !important;
+    min-height: 297mm;
+    max-width: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    page-break-after: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
