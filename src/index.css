@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Source Serif 4", "Amiri", Georgia, "Times New Roman", serif;
+  --font-body: "Source Serif 4", "Noto Naskh Arabic", Georgia, serif;
+
+  --color-paper: #f2e9da;
+  --color-paper-deep: #ece2ce;
+  --color-paper-sunk: #e5dac2;
+  --color-line: #ddd0b7;
+  --color-line-soft: #e7dcc7;
+  --color-ink: #2a211a;
+  --color-ink-soft: #6b5a48;
+  --color-ink-faint: #9d8b73;
+  --color-clay: #b4472c;
+  --color-clay-soft: #c9694f;
+  --color-clay-wash: #f0dcd3;
+  --color-moss: #55663f;
+
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--color-paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+
+html[lang="ar"] body {
+  font-family: "Noto Naskh Arabic", "Amiri", Georgia, serif;
+  line-height: 1.85;
+}
+
+html[lang="ar"] .font-display {
+  font-family: "Amiri", "Source Serif 4", serif;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* The comp keeps a barely-there radius on bordered controls and cards. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    border-radius: 3px;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-clay);
+  outline-offset: 2px;
+}
+
+/* Uppercase ledger labels used throughout the interface. */
+@utility label-caps {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* PIN entry is masked without using type="password", so no browser or OS
+   credential manager ever offers to remember it. */
+@utility pin-mask {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
+.paper-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("/paper-texture.jpg");
+  background-size: cover;
+  background-position: center;
+  mix-blend-mode: multiply;
+  opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
