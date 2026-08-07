@@ -3,12 +3,14 @@ import { useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { CancelChargeModal } from "@/components/CancelChargeModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { LabelModal } from "@/components/LabelModal";
 import { PatientFormModal } from "@/components/PatientFormModal";
 import { ReceiptModal } from "@/components/ReceiptModal";
 import { Toast } from "@/components/Toast";
+import { TrashPanel } from "@/components/TrashPanel";
 import { VisitModal } from "@/components/VisitModal";
 import { useI18n } from "@/i18n";
-import { IconChevronDown, IconPlus, IconSearch } from "@/icons";
+import { IconChevronDown, IconPlus, IconSearch, IconTrash } from "@/icons";
 import { formatAmount, formatFigure } from "@/lib/money";
 import { PatientRecord } from "@/sections/PatientRecord";
 import { useReceiptConfig } from "@/data/receiptConfig";
@@ -37,9 +39,12 @@ export function Patients() {
   const { can, user, pinRef } = useAuth();
   const {
     patients,
+    deleted,
     create,
     update,
     remove,
+    restore,
+    purge,
     cancelCharge,
     removeCharge,
     addVisit,
@@ -71,12 +76,28 @@ export function Patients() {
     payment: PatientPayment;
   } | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [labelFor, setLabelFor] = useState<Patient | null>(null);
+  const [labelOpen, setLabelOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   const canManage = can("patients.manage");
   const canBook = can("orders.create");
   const canCollect = can("payments.collect");
   const canSeeLabPrice = can("suppliers.view");
+  // The deleted file and the permanent delete are Admin Ibrahim's alone.
+  const canArchive = can("security.manage");
+
+  /** Who is doing this, for the deletion log. The PIN itself is never stored. */
+  const operator = useMemo(
+    () => ({
+      name: user?.name ?? "",
+      nameAr: user?.nameAr ?? "",
+      role: user?.role ?? "",
+      pinRef: pinRef || "----",
+    }),
+    [user, pinRef],
+  );
 
   // Families stay together in the ledger: the patient a household was opened
   // under, then everyone filed beneath them.
@@ -183,18 +204,35 @@ export function Patients() {
         </div>
 
         {canManage && (
-          <button
-            type="button"
-            onClick={() => {
-              setFormFor(null);
-              setMemberOf(null);
-              setFormOpen(true);
-            }}
-            className="bg-ink text-paper hover:bg-clay flex items-center gap-2.5 px-5 py-3.5 text-[15px] transition-colors duration-200"
-          >
-            <IconPlus width={16} height={16} />
-            {t.patients.register}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {canArchive && (
+              <button
+                type="button"
+                onClick={() => setTrashOpen(true)}
+                className="border-line hover:border-ink flex items-center gap-2.5 border px-4 py-3.5 text-[15px] transition-colors duration-200"
+              >
+                <IconTrash width={16} height={16} />
+                {t.archive.open}
+                {deleted.length > 0 && (
+                  <span className="bg-clay text-paper -my-1 px-1.5 py-0.5 text-[12px] tabular-nums">
+                    {deleted.length}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setFormFor(null);
+                setMemberOf(null);
+                setFormOpen(true);
+              }}
+              className="bg-ink text-paper hover:bg-clay flex items-center gap-2.5 px-5 py-3.5 text-[15px] transition-colors duration-200"
+            >
+              <IconPlus width={16} height={16} />
+              {t.patients.register}
+            </button>
+          </div>
         )}
       </div>
 
@@ -363,6 +401,10 @@ export function Patients() {
                           onDeleteCharge={(chargeId) =>
                             setDropFor({ patient, chargeId })
                           }
+                          onLabels={() => {
+                            setLabelFor(patient);
+                            setLabelOpen(true);
+                          }}
                           onReceipt={(payment) => {
                             setReceiptFor({ patient, payment });
                             setReceiptOpen(true);
@@ -451,7 +493,7 @@ export function Patients() {
           // The money and the paperwork leave together: the line itself, any
           // refund filed against it, whatever was paid to the performing lab
           // and any result on the board. Every other test is untouched.
-          removeCharge(dropFor.patient.id, dropFor.chargeId);
+          removeCharge(dropFor.patient.id, dropFor.chargeId, operator);
           dropSupplier(dropFor.chargeId);
           dropResult(dropFor.chargeId);
           showNotice(t.charge.deleted);
@@ -469,7 +511,7 @@ export function Patients() {
         onConfirm={() => {
           if (!deleteFor) return;
           if (openId === deleteFor.id) setOpenId(null);
-          remove(deleteFor.id);
+          remove(deleteFor.id, operator);
           showNotice(t.patients.deleted);
         }}
         title={t.patients.deleteTitle}
@@ -482,6 +524,45 @@ export function Patients() {
         confirmLabel={t.patients.confirmDelete}
         cancelLabel={t.patients.cancel}
       />
+
+      <LabelModal
+        open={labelOpen}
+        onClose={() => {
+          setLabelOpen(false);
+          setLabelFor(null);
+        }}
+        patient={labelFor}
+        allPatients={patients}
+      />
+
+      {canArchive && (
+        <TrashPanel
+          open={trashOpen}
+          onClose={() => setTrashOpen(false)}
+          deleted={deleted}
+          onRestore={(id) => {
+            restore(id, operator);
+            showNotice(t.archive.restored);
+          }}
+          onPurge={(id) => {
+            // Destroying the file has to take its tails with it: results filed
+            // against its tests and money owed to outside labs for them. Those
+            // live in their own stores and would otherwise be left pointing at
+            // a patient who no longer exists.
+            const going = deleted.filter(
+              (entry) => entry.id === id || entry.deletedWith === id,
+            );
+            going.forEach((entry) =>
+              entry.charges.forEach((charge) => {
+                dropResult(charge.id);
+                dropSupplier(charge.id);
+              }),
+            );
+            purge(id, operator);
+            showNotice(t.archive.purged);
+          }}
+        />
+      )}
 
       <Toast message={notice} />
     </section>

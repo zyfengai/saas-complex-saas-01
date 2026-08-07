@@ -688,6 +688,90 @@ export const en = {
     deleted: "Entry deleted.",
   },
 
+  labels: {
+    title: "Print labels",
+    print: "Labels",
+    format: "Label stock",
+    printer: "Printer",
+    printerNote:
+      "Names the intended printer on the run. A browser cannot select it for you — pick the same one in the print dialog.",
+
+    collectedOn: "Collected",
+    dob: "Born",
+    patientId: "PMP",
+    slideNo: "Slide",
+    test: "Test",
+    noTest: "No test named",
+
+    copies: "Copies",
+    slideCount: "Slides",
+    withFamily: "Include family members",
+    familyHint: "One run for everyone who came together.",
+    noFamily: "No family members on this record.",
+
+    preview: "Preview",
+    andMore: "and {n} more in the run",
+    sheetNote:
+      "Printed black on white at true stock size, one label to a page.",
+  },
+
+  archive: {
+    open: "Deleted files",
+    title: "Deleted files and deletion log",
+    subtitle:
+      "Records removed at the desk are held here. Only Admin Ibrahim can read this, put a file back or destroy one for good.",
+
+    files: "Deleted files",
+    log: "Deletion log",
+    search: "Search by name, PMP number or who deleted it",
+
+    visit: "Visit",
+    tests: "tests",
+    owing: "owing",
+    deletedBy: "Deleted by",
+    withHousehold: "Went with",
+
+    restore: "Put back",
+    restoreTitle: "Put this file back",
+    restoreBody:
+      "The record returns to the working list along with anyone deleted with it, and its charges, payments and results count again.",
+
+    purge: "Delete for good",
+    purgeTitle: "Destroy this file",
+    purgeBody:
+      "The record and everything filed under it are gone for good — charges, payments, refunds and household members deleted with it. Nothing can bring it back. The log keeps the line saying you did this.",
+    purgeConfirm: "Destroy it",
+
+    when: "When",
+    what: "Action",
+    object: "What went",
+    who: "Who",
+
+    actions: {
+      remove: "Deleted",
+      restore: "Put back",
+      purge: "Destroyed",
+      erase: "Removed",
+    },
+    subjects: {
+      patient: "Patient file",
+      charge: "Test",
+      expense: "Running cost",
+      result: "Result",
+      supplier_payment: "Lab payment",
+      template: "Template",
+    },
+
+    emptyFiles: "Nothing has been deleted.",
+    emptyLog: "Nothing has been deleted yet.",
+    noMatch: "Nothing matches that search.",
+    footnote:
+      "The log is append-only: no one, including Admin Ibrahim, can remove a line from it. PINs are never stored — each line carries a digest of the operator's PIN.",
+
+    restored: "File put back.",
+    purged: "File destroyed.",
+  },
+
   common: {
     notAllowed: "Your role does not allow this action.",
     cancel: "Cancel",
@@ -1376,6 +1460,89 @@ export const ar: Dict = {
     filed: "سُجِّل المصروف.",
     updated: "صُحِّح القيد.",
     deleted: "حُذف القيد.",
+  },
+
+  labels: {
+    title: "طباعة الملصقات",
+    print: "ملصقات",
+    format: "نوع الملصق",
+    printer: "الطابعة",
+    printerNote:
+      "يُثبِّت الطابعة المقصودة على المهمة. لا يستطيع المتصفح اختيارها نيابة عنك — اخترها نفسها في نافذة الطباعة.",
+
+    collectedOn: "السحب",
+    dob: "المواليد",
+    patientId: "PMP",
+    slideNo: "الشريحة",
+    test: "الفحص",
+    noTest: "دون تسمية فحص",
+
+    copies: "النسخ",
+    slideCount: "الشرائح",
+    withFamily: "تضمين أفراد العائلة",
+    familyHint: "مهمة واحدة لكل من حضر معًا.",
+    noFamily: "لا أفراد عائلة في هذا السجل.",
+
+    preview: "معاينة",
+    andMore: "و{n} غيرها في المهمة",
+    sheetNote: "تُطبع بالأسود على الأبيض بالمقاس الفعلي، ملصق واحد في كل صفحة.",
+  },
+
+  archive: {
+    open: "الملفات المحذوفة",
+    title: "الملفات المحذوفة وسجل الحذف",
+    subtitle:
+      "تُحفظ هنا السجلات المحذوفة من المكتب. والمدير إبراهيم وحده من يطّلع عليها أو يعيد ملفًا أو يتلفه نهائيًا.",
+
+    files: "الملفات المحذوفة",
+    log: "سجل الحذف",
+    search: "ابحث بالاسم أو رقم PMP أو من نفَّذ الحذف",
+
+    visit: "الزيارة",
+    tests: "فحوصات",
+    owing: "مستحق",
+    deletedBy: "حذفه",
+    withHousehold: "حُذف مع",
+
+    restore: "إعادة",
+    restoreTitle: "إعادة هذا الملف",
+    restoreBody:
+      "يعود السجل إلى قائمة العمل ومعه كل من حُذف برفقته، وتُحتسب رسومه ودفعاته ونتائجه من جديد.",
+
+    purge: "حذف نهائي",
+    purgeTitle: "إتلاف هذا الملف",
+    purgeBody:
+      "يزول السجل وكل ما تحته نهائيًا — الرسوم والدفعات والاستردادات وأفراد العائلة الذين حُذفوا معه. ولا سبيل لاستعادته. ويبقى في السجل سطر يثبت أنك من نفَّذ ذلك.",
+    purgeConfirm: "إتلافه",
+
+    when: "التاريخ",
+    what: "الإجراء",
+    object: "ما حُذف",
+    who: "المنفِّذ",
+
+    actions: {
+      remove: "محذوف",
+      restore: "أُعيد",
+      purge: "أُتلف",
+      erase: "أُزيل",
+    },
+    subjects: {
+      patient: "ملف مريض",
+      charge: "فحص",
+      expense: "مصروف تشغيلي",
+      result: "نتيجة",
+      supplier_payment: "دفعة مختبر",
+      template: "قالب",
+    },
+
+    emptyFiles: "لم يُحذف شيء.",
+    emptyLog: "لم يُحذف شيء بعد.",
+    noMatch: "لا نتائج لهذا البحث.",
+    footnote:
+      "السجل للإضافة فقط: لا أحد، ولا حتى المدير إبراهيم، يستطيع حذف سطر منه. ولا تُحفظ أرقام PIN إطلاقًا — يحمل كل سطر بصمة مختصرة لرقم المنفِّذ.",
+
+    restored: "أُعيد الملف.",
+    purged: "أُتلف الملف.",
   },
 
   common: {

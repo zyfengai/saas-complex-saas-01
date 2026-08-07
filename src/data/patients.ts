@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { normalizeArabic } from "@/lib/transliterate";
 import { toIqd, type Currency } from "@/lib/money";
+import { logAudit } from "@/data/audit";
 import { findTest, type CatalogTest, type TestKind } from "@/data/catalog";
 
 const STORE_KEY = "lm.patients.v2";
@@ -114,11 +115,36 @@ export type Patient = {
   payments: PatientPayment[];
   refunds: PatientRefund[];
   createdAt: string;
+  /**
+   * An everyday delete does not destroy the file, it moves it to the deleted
+   * file. Only Admin Ibrahim can read that file or empty it. Every screen that
+   * counts money or work reads the working list, which never includes these.
+   */
+  deletedAt: string | null;
+  deletedBy: string;
+  deletedByAr: string;
+  deletedByRole: string;
+  deletedPinRef: string;
+  /**
+   * Set on a relative that went with the record it was filed under, so putting
+   * the household back restores exactly what was taken and nothing else.
+   */
+  deletedWith: string | null;
 };
 
 export type PatientDraft = Omit<
   Patient,
-  "id" | "charges" | "payments" | "refunds" | "createdAt"
+  | "id"
+  | "charges"
+  | "payments"
+  | "refunds"
+  | "createdAt"
+  | "deletedAt"
+  | "deletedBy"
+  | "deletedByAr"
+  | "deletedByRole"
+  | "deletedPinRef"
+  | "deletedWith"
 >;
 
 export type ChargeDraft = {
@@ -708,6 +734,12 @@ export function seedPatients(): Patient[] {
       payments,
       refunds: [],
       createdAt: `${visitDate}T09:15:00`,
+      deletedAt: null,
+      deletedBy: "",
+      deletedByAr: "",
+      deletedByRole: "",
+      deletedPinRef: "",
+      deletedWith: null,
     });
   }
   return patients;
@@ -770,6 +802,12 @@ function read(): Patient[] | null {
       ),
       payments: patient.payments ?? [],
       refunds: patient.refunds ?? [],
+      deletedAt: patient.deletedAt ?? null,
+      deletedBy: patient.deletedBy ?? "",
+      deletedByAr: patient.deletedByAr ?? "",
+      deletedByRole: patient.deletedByRole ?? "",
+      deletedPinRef: patient.deletedPinRef ?? "",
+      deletedWith: patient.deletedWith ?? null,
     }));
   } catch {
     return null;
@@ -777,7 +815,7 @@ function read(): Patient[] | null {
 }
 
 export function usePatients() {
-  const [patients, setPatients] = useState<Patient[]>(() => {
+  const [all, setPatients] = useState<Patient[]>(() => {
     const stored = read();
     if (stored) return stored;
     const seeded = seedPatients();
@@ -786,23 +824,48 @@ export function usePatients() {
   });
 
   useEffect(() => {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify(patients));
-  }, [patients]);
+    window.localStorage.setItem(STORE_KEY, JSON.stringify(all));
+  }, [all]);
+
+  /**
+   * The working list. Deleted files are held back here rather than at each
+   * call site, so searches, ledgers, receipts, results and every report stop
+   * seeing a deleted patient without any of them having to remember to ask.
+   */
+  const patients = useMemo(
+    () => all.filter((patient) => !patient.deletedAt),
+    [all],
+  );
+
+  /** The deleted file itself, newest first. Admin Ibrahim's alone to read. */
+  const deleted = useMemo(
+    () =>
+      all
+        .filter((patient) => Boolean(patient.deletedAt))
+        .sort((a, b) => (b.deletedAt ?? "").localeCompare(a.deletedAt ?? "")),
+    [all],
+  );
 
   const create = useCallback(
     (draft: PatientDraft) => {
       const patient: Patient = {
         ...draft,
-        id: nextPatientId(draft.visitDate, patients),
+        id: nextPatientId(draft.visitDate, all),
         charges: [],
         payments: [],
         refunds: [],
         createdAt: new Date().toISOString(),
+        deletedAt: null,
+        deletedBy: "",
+        deletedByAr: "",
+        deletedByRole: "",
+        deletedPinRef: "",
+        deletedWith: null,
       };
       setPatients((prev) => [patient, ...prev]);
       return patient;
     },
-    [patients],
+    [all],
   );
 
   const update = useCallback((id: string, draft: PatientDraft) => {
@@ -813,19 +876,139 @@ export function usePatients() {
     );
   }, []);
 
-  const remove = useCallback((id: string) => {
-    setPatients((prev) =>
-      prev
-        .filter((patient) => patient.id !== id)
-        // Relatives outlive the record they were filed under and become
-        // ledger entries of their own rather than disappearing with it.
-        .map((patient) =>
-          patient.householdOf === id
-            ? { ...patient, householdOf: null }
-            : patient,
+  /**
+   * The everyday delete. The file leaves the working list — searches, ledgers,
+   * receipts and every report stop seeing it — but nothing is destroyed: it
+   * moves to the deleted file, which only Admin Ibrahim can open.
+   *
+   * Relatives filed under the record go with it, marked so that putting the
+   * household back restores exactly what was taken. A relative deleted on its
+   * own goes alone and leaves the rest of the household standing.
+   */
+  const remove = useCallback(
+    (id: string, by: Operator) => {
+      const patient = patients.find((entry) => entry.id === id);
+      if (!patient || patient.deletedAt) return;
+
+      const at = new Date().toISOString();
+      const withHead = patients.filter(
+        (entry) => entry.householdOf === id && !entry.deletedAt,
+      );
+
+      setPatients((prev) =>
+        prev.map((entry) => {
+          const isHead = entry.id === id;
+          const isRelative = entry.householdOf === id && !entry.deletedAt;
+          if (!isHead && !isRelative) return entry;
+          return {
+            ...entry,
+            deletedAt: at,
+            deletedBy: by.name,
+            deletedByAr: by.nameAr,
+            deletedByRole: by.role,
+            deletedPinRef: by.pinRef,
+            deletedWith: isHead ? null : id,
+          };
+        }),
+      );
+
+      logAudit(
+        {
+          action: "remove",
+          subject: "patient",
+          ref: patient.id,
+          label: `${fullName(patient, "en")}${
+            withHead.length > 0 ? ` (+${withHead.length} in household)` : ""
+          }`,
+          labelAr: `${fullName(patient, "ar")}${
+            withHead.length > 0 ? ` (+${withHead.length} من العائلة)` : ""
+          }`,
+          patientId: patient.id,
+        },
+        by,
+      );
+    },
+    [patients],
+  );
+
+  /** Puts a deleted file, and whatever went with it, back on the floor. */
+  const restore = useCallback(
+    (id: string, by: Operator) => {
+      // Looked up in `all`, not the working list: a deleted file is by
+      // definition absent from the working list.
+      const patient = all.find((entry) => entry.id === id);
+      if (!patient || !patient.deletedAt) return;
+
+      setPatients((prev) =>
+        prev.map((entry) =>
+          entry.id === id || entry.deletedWith === id
+            ? {
+                ...entry,
+                deletedAt: null,
+                deletedBy: "",
+                deletedByAr: "",
+                deletedByRole: "",
+                deletedPinRef: "",
+                deletedWith: null,
+              }
+            : entry,
         ),
-    );
-  }, []);
+      );
+
+      logAudit(
+        {
+          action: "restore",
+          subject: "patient",
+          ref: patient.id,
+          label: fullName(patient, "en"),
+          labelAr: fullName(patient, "ar"),
+          patientId: patient.id,
+        },
+        by,
+      );
+    },
+    [all],
+  );
+
+  /**
+   * Destroys the file for good. Admin Ibrahim alone reaches this, and only
+   * from the deleted file — nothing is ever purged straight off the floor.
+   */
+  const purge = useCallback(
+    (id: string, by: Operator) => {
+      const patient = all.find((entry) => entry.id === id);
+      if (!patient || !patient.deletedAt) return;
+
+      const alsoGoing = all.filter((entry) => entry.deletedWith === id);
+
+      setPatients((prev) =>
+        prev
+          .filter((entry) => entry.id !== id && entry.deletedWith !== id)
+          // A relative that was deleted on its own outlives the head record and
+          // becomes a file of its own rather than vanishing with it.
+          .map((entry) =>
+            entry.householdOf === id ? { ...entry, householdOf: null } : entry,
+          ),
+      );
+
+      logAudit(
+        {
+          action: "purge",
+          subject: "patient",
+          ref: patient.id,
+          label: `${fullName(patient, "en")}${
+            alsoGoing.length > 0 ? ` (+${alsoGoing.length} in household)` : ""
+          }`,
+          labelAr: `${fullName(patient, "ar")}${
+            alsoGoing.length > 0 ? ` (+${alsoGoing.length} من العائلة)` : ""
+          }`,
+          patientId: patient.id,
+        },
+        by,
+      );
+    },
+    [all],
+  );
 
   /**
    * A cancelled test keeps its line on the record for audit but leaves every
@@ -905,24 +1088,44 @@ export function usePatients() {
    * Deletes a test outright, taking its refunds with it. Everything owed on
    * account of this line disappears, and no other test on the record is
    * touched — the caller clears its supplier payments and its result to match.
+   *
+   * A test has no deleted file of its own, so the audit line is the only trace
+   * left and is written before anything is removed.
    */
-  const removeCharge = useCallback((id: string, chargeId: string) => {
-    setPatients((prev) =>
-      prev.map((patient) =>
-        patient.id === id
-          ? {
-              ...patient,
-              charges: patient.charges.filter(
-                (charge) => charge.id !== chargeId,
-              ),
-              refunds: patient.refunds.filter(
-                (refund) => refund.chargeId !== chargeId,
-              ),
-            }
-          : patient,
-      ),
-    );
-  }, []);
+  const removeCharge = useCallback(
+    (id: string, chargeId: string, by: Operator) => {
+      const patient = all.find((entry) => entry.id === id);
+      const charge = patient?.charges.find((line) => line.id === chargeId);
+      if (!patient || !charge) return;
+
+      logAudit(
+        {
+          action: "erase",
+          subject: "charge",
+          ref: charge.code,
+          label: `${charge.name} — ${fullName(patient, "en")}`,
+          labelAr: `${charge.nameAr} — ${fullName(patient, "ar")}`,
+          patientId: patient.id,
+        },
+        by,
+      );
+
+      setPatients((prev) =>
+        prev.map((entry) =>
+          entry.id === id
+            ? {
+                ...entry,
+                charges: entry.charges.filter((line) => line.id !== chargeId),
+                refunds: entry.refunds.filter(
+                  (refund) => refund.chargeId !== chargeId,
+                ),
+              }
+            : entry,
+        ),
+      );
+    },
+    [all],
+  );
 
   /**
    * Books the tests chosen at the counter and, optionally, the single receipt
@@ -984,9 +1187,12 @@ export function usePatients() {
 
   return {
     patients,
+    deleted,
     create,
     update,
     remove,
+    restore,
+    purge,
     cancelCharge,
     removeCharge,
     addVisit,

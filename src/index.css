@@ -206,6 +206,11 @@ button {
   display: none;
 }
 
+/*
+ * A4 is the default page box, for receipts. Label runs replace it at print
+ * time with the chosen stock size, because the page the browser lays out and
+ * the label in the printer have to be the same size.
+ */
 @page {
   size: A4;
   margin: 0;
@@ -233,6 +238,19 @@ button {
   .receipt-page {
     break-inside: avoid;
     break-after: avoid;
+  }
+
+  /* One label to a page, and never split across two. */
+  .label-page {
+    break-inside: avoid;
+    break-after: page;
+    page-break-inside: avoid;
+    page-break-after: always;
+  }
+
+  .label-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }
 

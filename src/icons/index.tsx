@@ -246,3 +246,22 @@ export function IconExchange(props: IconProps) {
     </Base>
   );
 }
+
+export function IconPrinter(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M7 9.25V4.25h10v5" />
+      <rect x="3.75" y="9.25" width="16.5" height="7" rx="1.5" />
+      <rect x="7" y="14" width="10" height="5.75" />
+      <circle cx="17" cy="12" r="0.85" fill="currentColor" stroke="none" />
+    </Base>
+  );
+}
+
+export function IconBarcode(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M4.25 5.75v12.5M7 5.75v12.5M10.5 5.75v12.5M13.5 5.75v12.5M16.75 5.75v12.5M19.75 5.75v12.5" />
+    </Base>
+  );
+}

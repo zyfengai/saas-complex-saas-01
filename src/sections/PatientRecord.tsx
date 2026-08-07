@@ -4,6 +4,7 @@ import {
   IconClose,
   IconPencil,
   IconPlus,
+  IconPrinter,
   IconReceipt,
   IconTrash,
 } from "@/icons";
@@ -72,6 +73,7 @@ export function PatientRecord({
   onAddMember,
   onCancelCharge,
   onDeleteCharge,
+  onLabels,
   onReceipt,
 }: {
   patient: Patient;
@@ -87,6 +89,8 @@ export function PatientRecord({
   onAddMember: () => void;
   onCancelCharge: (chargeId: string) => void;
   onDeleteCharge: (chargeId: string) => void;
+  /** Opens the label run for this patient and, optionally, their household. */
+  onLabels: () => void;
   onReceipt: (payment: PatientPayment) => void;
 }) {
   const { t, lang, num, date, time } = useI18n();
@@ -221,6 +225,14 @@ export function PatientRecord({
               >
                 <IconPencil width={16} height={16} />
                 {t.patients.edit}
+              </button>
+              <button
+                type="button"
+                onClick={onLabels}
+                className="border-line hover:border-ink hover:bg-paper flex items-center gap-2 border px-4 py-2.5 text-[14px] transition-colors duration-200"
+              >
+                <IconPrinter width={16} height={16} />
+                {t.labels.print}
               </button>
               <button
                 type="button"
