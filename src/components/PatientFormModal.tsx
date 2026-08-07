@@ -30,14 +30,18 @@ export function PatientFormModal({
   onClose,
   onSubmit,
   patient,
+  under,
 }: {
   open: boolean;
   onClose: () => void;
   onSubmit: (draft: PatientDraft) => void;
   patient?: Patient | null;
+  /** Set when registering a relative under an existing patient. */
+  under?: Patient | null;
 }) {
   const { t } = useI18n();
   const editing = Boolean(patient);
+  const asMember = !editing && Boolean(under);
 
   const [draft, setDraft] = useState<PatientDraft>(EMPTY_DRAFT);
   // Once the front desk edits a Latin field by hand, transliteration stops
@@ -61,12 +65,29 @@ export function PatientFormModal({
         dob: patient.dob,
         visitDate: patient.visitDate,
         referringDoctor: patient.referringDoctor,
+        householdOf: patient.householdOf,
       });
       setManual({
         given: looksHandWritten(patient.given),
         surname: looksHandWritten(patient.surname),
         mother: looksHandWritten(patient.mother),
         spouse: looksHandWritten(patient.spouse),
+      });
+    } else if (under) {
+      // A relative arrives with the family already known, so the surname,
+      // visit and referrer come across and only the first name is new.
+      setDraft({
+        ...EMPTY_DRAFT,
+        surname: under.surname,
+        visitDate: under.visitDate || toDateKey(new Date()),
+        referringDoctor: under.referringDoctor,
+        householdOf: under.id,
+      });
+      setManual({
+        given: false,
+        surname: looksHandWritten(under.surname),
+        mother: false,
+        spouse: false,
       });
     } else {
       setDraft({ ...EMPTY_DRAFT, visitDate: toDateKey(new Date()) });
@@ -78,7 +99,7 @@ export function PatientFormModal({
       });
     }
     setErrors({});
-  }, [open, patient]);
+  }, [open, patient, under]);
 
   const labels: Record<NameKey, string> = useMemo(
     () => ({
@@ -126,14 +147,38 @@ export function PatientFormModal({
       open={open}
       onClose={onClose}
       width="lg"
-      title={editing ? t.patients.editTitle : t.patients.register}
-      subtitle={editing ? t.patients.editSubtitle : t.patients.registerSubtitle}
+      title={
+        editing
+          ? t.patients.editTitle
+          : asMember
+            ? t.family.add
+            : t.patients.register
+      }
+      subtitle={
+        editing
+          ? t.patients.editSubtitle
+          : asMember
+            ? t.family.addSubtitle
+            : t.patients.registerSubtitle
+      }
     >
       {editing && patient && (
         <p className="label-caps text-ink-soft border-line bg-paper-deep mb-6 rounded-[3px] border px-4 py-3">
           {t.patients.number}
           <span className="tnum text-ink ms-2 tracking-[0.14em]">
             {patient.id}
+          </span>
+        </p>
+      )}
+
+      {asMember && under && (
+        <p className="label-caps text-ink-soft border-line bg-paper-deep mb-6 rounded-[3px] border px-4 py-3">
+          {t.family.memberOf}
+          <span className="text-ink ms-2">
+            {[under.given.en, under.surname.en].filter(Boolean).join(" ")}
+          </span>
+          <span className="tnum text-ink-faint ms-2 tracking-[0.14em]">
+            {under.id}
           </span>
         </p>
       )}

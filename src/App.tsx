@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { AuthProvider, useAuth } from "@/auth/AuthContext";
+import { ReceiptTemplatePanel } from "@/components/ReceiptTemplatePanel";
 import { SecurityPanel } from "@/components/SecurityPanel";
 import { TabNav, type TabKey } from "@/components/TabNav";
 import { TopBar } from "@/components/TopBar";
+import { useReceiptConfig } from "@/data/receiptConfig";
 import { I18nProvider, useI18n } from "@/i18n";
 import { LockOverlay } from "@/screens/LockOverlay";
 import { OrderRecord } from "@/screens/OrderRecord";
@@ -15,10 +17,15 @@ function Workspace() {
   const { t } = useI18n();
   const [tab, setTab] = useState<TabKey>("orders");
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const { config, patch, reset } = useReceiptConfig();
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col">
-      <TopBar onOpenSecurity={() => setSecurityOpen(true)} />
+      <TopBar
+        onOpenSecurity={() => setSecurityOpen(true)}
+        onOpenReceiptTemplate={() => setTemplateOpen(true)}
+      />
       <TabNav active={tab} onChange={setTab} />
 
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-5 md:px-10">
@@ -34,6 +41,14 @@ function Workspace() {
       <SecurityPanel
         open={securityOpen}
         onClose={() => setSecurityOpen(false)}
+      />
+
+      <ReceiptTemplatePanel
+        open={templateOpen}
+        onClose={() => setTemplateOpen(false)}
+        config={config}
+        patch={patch}
+        reset={reset}
       />
     </div>
   );

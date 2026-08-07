@@ -3,46 +3,74 @@ import { useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PatientFormModal } from "@/components/PatientFormModal";
+import { ReceiptModal } from "@/components/ReceiptModal";
 import { Toast } from "@/components/Toast";
 import { VisitModal } from "@/components/VisitModal";
 import { useI18n } from "@/i18n";
 import { IconChevronDown, IconPlus, IconSearch } from "@/icons";
 import { formatFigure } from "@/lib/money";
 import { PatientRecord } from "@/sections/PatientRecord";
+import { useReceiptConfig } from "@/data/receiptConfig";
 import {
   balanceOf,
   fullName,
+  groupHouseholds,
+  membersOf,
   searchPatients,
   usePatients,
   type Patient,
   type PatientDraft,
+  type PatientPayment,
   type VisitDraft,
 } from "@/data/patients";
 
 const ROW_GRID =
   "grid-cols-2 gap-x-5 gap-y-1 sm:grid-cols-[10.5rem_minmax(0,1fr)_8rem_8rem_1.5rem] sm:items-baseline sm:gap-6";
 
+type Row = { patient: Patient; head: Patient | null };
+
 export function Patients() {
   const { t, lang, date, num } = useI18n();
   const { can } = useAuth();
-  const { patients, create, update, remove, addVisit } = usePatients();
+  const { patients, create, update, remove, cancelCharge, addVisit } =
+    usePatients();
+  const { config: receiptConfig } = useReceiptConfig();
 
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [formFor, setFormFor] = useState<Patient | null>(null);
+  const [memberOf, setMemberOf] = useState<Patient | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [visitFor, setVisitFor] = useState<Patient | null>(null);
   const [visitOpen, setVisitOpen] = useState(false);
   const [deleteFor, setDeleteFor] = useState<Patient | null>(null);
+  const [cancelFor, setCancelFor] = useState<{
+    patient: Patient;
+    chargeId: string;
+  } | null>(null);
+  const [receiptFor, setReceiptFor] = useState<{
+    patient: Patient;
+    payment: PatientPayment;
+  } | null>(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   const canManage = can("patients.manage");
   const canBook = can("orders.create");
   const canCollect = can("payments.collect");
-  const results = useMemo(
-    () => searchPatients(patients, query),
-    [patients, query],
-  );
+
+  // Families stay together in the ledger: the patient a household was opened
+  // under, then everyone filed beneath them.
+  const rows = useMemo<Row[]>(() => {
+    const visible = searchPatients(patients, query);
+    return groupHouseholds(patients, visible).flatMap((house) => [
+      { patient: house.main, head: null },
+      ...house.members.map((member) => ({
+        patient: member,
+        head: house.main,
+      })),
+    ]);
+  }, [patients, query]);
 
   const showNotice = (message: string) => {
     setNotice(message);
@@ -71,9 +99,12 @@ export function Patients() {
   // The modal reads from the live list so the duplicate-receipt check always
   // sees what was booked a moment ago.
   const visitPatient = visitFor
-    ? (results.find((entry) => entry.id === visitFor.id) ??
-      patients.find((entry) => entry.id === visitFor.id) ??
-      null)
+    ? (patients.find((entry) => entry.id === visitFor.id) ?? null)
+    : null;
+
+  // Same for the receipt: cancelling a test with the slip open must drop it.
+  const receiptPatient = receiptFor
+    ? (patients.find((entry) => entry.id === receiptFor.patient.id) ?? null)
     : null;
 
   const submitVisit = (visit: VisitDraft) => {
@@ -98,7 +129,7 @@ export function Patients() {
             {t.patients.title}
           </h2>
           <p className="text-ink-soft tnum mt-2 text-[14px]">
-            {num(results.length)} {t.patients.resultCount}
+            {num(rows.length)} {t.patients.resultCount}
           </p>
         </div>
 
@@ -107,6 +138,7 @@ export function Patients() {
             type="button"
             onClick={() => {
               setFormFor(null);
+              setMemberOf(null);
               setFormOpen(true);
             }}
             className="bg-ink text-paper hover:bg-clay flex items-center gap-2.5 px-5 py-3.5 text-[15px] transition-colors duration-200"
@@ -157,7 +189,7 @@ export function Patients() {
           <span className="sm:order-5" aria-hidden="true" />
         </div>
 
-        {results.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="px-5 py-16 text-center sm:px-8">
             <p className="text-[17px]">
               {patients.length === 0
@@ -172,7 +204,7 @@ export function Patients() {
           </div>
         ) : (
           <ul>
-            {results.map((patient) => {
+            {rows.map(({ patient, head }) => {
               const expanded = openId === patient.id;
               const primary = fullName(patient, lang);
               const secondary = fullName(patient, lang === "ar" ? "en" : "ar");
@@ -180,7 +212,10 @@ export function Patients() {
               return (
                 <li
                   key={patient.id}
-                  className="border-line-soft border-b last:border-b-0"
+                  className={[
+                    "border-line-soft border-b last:border-b-0",
+                    head ? "bg-paper-sunk/40" : "",
+                  ].join(" ")}
                 >
                   <button
                     type="button"
@@ -188,6 +223,7 @@ export function Patients() {
                     onClick={() => setOpenId(expanded ? null : patient.id)}
                     className={[
                       "grid w-full rounded-none px-5 py-4 text-start transition-colors duration-150 sm:px-8",
+                      head ? "sm:ps-14" : "",
                       ROW_GRID,
                       expanded ? "bg-paper-deep" : "hover:bg-paper-deep",
                     ].join(" ")}
@@ -204,6 +240,11 @@ export function Patients() {
                       {formatFigure(balanceOf(patient), "IQD")}
                     </span>
                     <span className="min-w-0 truncate text-[17px] sm:order-2">
+                      {head && (
+                        <span className="label-caps text-ink-faint border-line me-2 border px-1.5 py-0.5 align-middle text-[10px]">
+                          {t.family.badge}
+                        </span>
+                      )}
                       {primary || secondary}
                       {primary && secondary && (
                         <span className="text-ink-faint ms-2 text-[14px]">
@@ -243,16 +284,31 @@ export function Patients() {
                       >
                         <PatientRecord
                           patient={patient}
+                          members={membersOf(patients, patient.id)}
+                          head={head}
                           canManage={canManage}
                           canBook={canBook}
                           onEdit={() => {
                             setFormFor(patient);
+                            setMemberOf(null);
                             setFormOpen(true);
                           }}
                           onDelete={() => setDeleteFor(patient)}
                           onAddVisit={() => {
                             setVisitFor(patient);
                             setVisitOpen(true);
+                          }}
+                          onAddMember={() => {
+                            setFormFor(null);
+                            setMemberOf(patient);
+                            setFormOpen(true);
+                          }}
+                          onCancelCharge={(chargeId) =>
+                            setCancelFor({ patient, chargeId })
+                          }
+                          onReceipt={(payment) => {
+                            setReceiptFor({ patient, payment });
+                            setReceiptOpen(true);
                           }}
                         />
                       </motion.div>
@@ -268,6 +324,7 @@ export function Patients() {
       <PatientFormModal
         open={formOpen}
         patient={formFor}
+        under={memberOf}
         onClose={() => setFormOpen(false)}
         onSubmit={submit}
       />
@@ -278,6 +335,40 @@ export function Patients() {
         canCollect={canCollect}
         onClose={() => setVisitOpen(false)}
         onSubmit={submitVisit}
+      />
+
+      <ReceiptModal
+        open={receiptOpen}
+        patient={receiptPatient}
+        payment={receiptFor?.payment ?? null}
+        allPatients={patients}
+        config={receiptConfig}
+        onClose={() => setReceiptOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(cancelFor)}
+        onClose={() => setCancelFor(null)}
+        onConfirm={() => {
+          if (!cancelFor) return;
+          cancelCharge(cancelFor.patient.id, cancelFor.chargeId);
+          showNotice(t.charge.done);
+        }}
+        title={t.charge.cancelTitle}
+        body={t.charge.cancelBody}
+        detail={
+          cancelFor
+            ? (() => {
+                const charge = cancelFor.patient.charges.find(
+                  (entry) => entry.id === cancelFor.chargeId,
+                );
+                if (!charge) return undefined;
+                return `${charge.code} · ${lang === "ar" ? charge.nameAr : charge.name}`;
+              })()
+            : undefined
+        }
+        confirmLabel={t.charge.confirm}
+        cancelLabel={t.charge.keep}
       />
 
       <ConfirmDialog

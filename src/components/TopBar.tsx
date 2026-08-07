@@ -5,9 +5,21 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { SessionCountdown } from "@/components/SessionCountdown";
 import { Wordmark } from "@/components/Wordmark";
 import { useI18n } from "@/i18n";
-import { IconChevronDown, IconLock, IconShield, IconUser } from "@/icons";
+import {
+  IconChevronDown,
+  IconLock,
+  IconReceipt,
+  IconShield,
+  IconUser,
+} from "@/icons";
 
-export function TopBar({ onOpenSecurity }: { onOpenSecurity: () => void }) {
+export function TopBar({
+  onOpenSecurity,
+  onOpenReceiptTemplate,
+}: {
+  onOpenSecurity: () => void;
+  onOpenReceiptTemplate: () => void;
+}) {
   const { t, lang } = useI18n();
   const { user, lockNow, signOut, can } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -97,6 +109,24 @@ export function TopBar({ onOpenSecurity }: { onOpenSecurity: () => void }) {
                           className="text-ink-soft"
                         />
                         {t.topbar.security}
+                      </button>
+                    )}
+                    {can("finance.manage") && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onOpenReceiptTemplate();
+                        }}
+                        className="hover:bg-paper-deep flex w-full items-center gap-2.5 px-4 py-2.5 text-start text-[14px] transition-colors"
+                      >
+                        <IconReceipt
+                          width={16}
+                          height={16}
+                          className="text-ink-soft"
+                        />
+                        {t.receiptTpl.menu}
                       </button>
                     )}
                     <button

@@ -27,6 +27,9 @@ export type PatientCharge = {
   /** Hand-entered by the front desk when the test is booked. */
   expectedRelease: string;
   addedOn: string;
+  /** Cancelled lines stay on the record but never reach a receipt or a total. */
+  status: "active" | "cancelled";
+  cancelledOn: string | null;
 };
 
 export type PaymentMethod = "cash" | "card" | "transfer";
@@ -52,6 +55,12 @@ export type Patient = {
   dob: string;
   visitDate: string;
   referringDoctor: string;
+  /**
+   * Families are received together, so a relative is a full patient record in
+   * its own right, with its own number and ledger, pointing at the patient it
+   * was registered under.
+   */
+  householdOf: string | null;
   charges: PatientCharge[];
   payments: PatientPayment[];
   createdAt: string;
@@ -93,6 +102,7 @@ export const EMPTY_DRAFT: PatientDraft = {
   dob: "",
   visitDate: "",
   referringDoctor: "",
+  householdOf: null,
 };
 
 export function toDateKey(date: Date): string {
@@ -141,9 +151,17 @@ export function nextReceiptNo(existing: Patient[], date: string): string {
   return `${prefix}${String(highest + 1).padStart(3, "0")}`;
 }
 
+/** Cancelled tests are excluded from every total and from every receipt. */
+export function activeCharges(patient: Patient): PatientCharge[] {
+  return patient.charges.filter((charge) => charge.status !== "cancelled");
+}
+
 /** All ledger totals are kept in dinars, the currency the lab settles in. */
 export function chargesTotal(patient: Patient): number {
-  return patient.charges.reduce((sum, charge) => sum + charge.amountIqd, 0);
+  return activeCharges(patient).reduce(
+    (sum, charge) => sum + charge.amountIqd,
+    0,
+  );
 }
 
 export function paidTotal(patient: Patient): number {
@@ -186,6 +204,56 @@ export function sortByVisitDate(patients: Patient[]): Patient[] {
     if (a.visitDate === b.visitDate) return b.id.localeCompare(a.id);
     return a.visitDate < b.visitDate ? 1 : -1;
   });
+}
+
+export type Household = { main: Patient; members: Patient[] };
+
+export function membersOf(patients: Patient[], mainId: string): Patient[] {
+  return sortByVisitDate(
+    patients.filter((patient) => patient.householdOf === mainId),
+  ).reverse();
+}
+
+/**
+ * Everyone else filed under the same household, whether the patient in hand is
+ * the one it was opened under or one of the relatives.
+ */
+export function householdPeers(
+  patients: Patient[],
+  patient: Patient,
+): Patient[] {
+  const headId = patient.householdOf ?? patient.id;
+  return patients.filter(
+    (entry) =>
+      entry.id !== patient.id &&
+      (entry.id === headId || entry.householdOf === headId),
+  );
+}
+
+/**
+ * Relatives are listed under the patient they were registered against. A
+ * relative whose main record is gone is treated as its own head so it can
+ * never drop out of the ledger.
+ */
+export function groupHouseholds(
+  all: Patient[],
+  visible: Patient[],
+): Household[] {
+  const byId = new Map(all.map((patient) => [patient.id, patient]));
+  const heads = new Map<string, Patient>();
+
+  for (const patient of visible) {
+    const head =
+      patient.householdOf && byId.has(patient.householdOf)
+        ? byId.get(patient.householdOf)!
+        : patient;
+    heads.set(head.id, head);
+  }
+
+  return sortByVisitDate([...heads.values()]).map((main) => ({
+    main,
+    members: membersOf(all, main.id),
+  }));
 }
 
 export function searchPatients(patients: Patient[], query: string): Patient[] {
@@ -245,6 +313,8 @@ function buildCharge(
     amountIqd: toIqd(draft.price, draft.currency),
     expectedRelease: draft.expectedRelease,
     addedOn,
+    status: "active",
+    cancelledOn: null,
   };
 }
 
@@ -256,11 +326,16 @@ function daysAgo(days: number): string {
 
 function seedPatients(): Patient[] {
   const drafts: {
-    draft: PatientDraft;
+    key: string;
+    /** Key of the patient this relative was registered under. */
+    under?: string;
+    draft: Omit<PatientDraft, "householdOf">;
     tests: string[];
+    cancelled?: number[];
     paid: { amount: number; currency: Currency; method: PaymentMethod } | null;
   }[] = [
     {
+      key: "ahmad",
       draft: {
         given: { ar: "أحمد", en: "Ahmad" },
         surname: { ar: "الحسن", en: "Al-Hassan" },
@@ -271,9 +346,41 @@ function seedPatients(): Patient[] {
         referringDoctor: "Dr. Lina Darwish",
       },
       tests: ["T-CBC", "T-LFT", "T-VITD", "T-FERR"],
+      cancelled: [3],
       paid: { amount: 60000, currency: "IQD", method: "cash" },
     },
     {
+      key: "rana",
+      under: "ahmad",
+      draft: {
+        given: { ar: "رنا", en: "Rana" },
+        surname: { ar: "الحسن", en: "Al-Hassan" },
+        mother: { ar: "نجاة", en: "Najat" },
+        spouse: { ar: "أحمد", en: "Ahmad" },
+        dob: "1992-07-05",
+        visitDate: daysAgo(0),
+        referringDoctor: "Dr. Lina Darwish",
+      },
+      tests: ["T-CBC", "T-VITB12"],
+      paid: null,
+    },
+    {
+      key: "yousef",
+      under: "ahmad",
+      draft: {
+        given: { ar: "يوسف", en: "Yousef" },
+        surname: { ar: "الحسن", en: "Al-Hassan" },
+        mother: { ar: "رنا", en: "Rana" },
+        spouse: { ar: "", en: "" },
+        dob: "2016-02-20",
+        visitDate: daysAgo(0),
+        referringDoctor: "Dr. Lina Darwish",
+      },
+      tests: ["T-GSE", "T-HPYL"],
+      paid: null,
+    },
+    {
+      key: "mariam",
       draft: {
         given: { ar: "مريم", en: "Mariam" },
         surname: { ar: "الخطيب", en: "Al-Khatib" },
@@ -287,6 +394,7 @@ function seedPatients(): Patient[] {
       paid: { amount: 50000, currency: "IQD", method: "card" },
     },
     {
+      key: "khaled",
       draft: {
         given: { ar: "خالد", en: "Khaled" },
         surname: { ar: "درويش", en: "Darwish" },
@@ -300,6 +408,7 @@ function seedPatients(): Patient[] {
       paid: { amount: 57500, currency: "IQD", method: "cash" },
     },
     {
+      key: "nour",
       draft: {
         given: { ar: "نور", en: "Nour" },
         surname: { ar: "حداد", en: "Haddad" },
@@ -313,6 +422,7 @@ function seedPatients(): Patient[] {
       paid: { amount: 40, currency: "USD", method: "transfer" },
     },
     {
+      key: "abdullah",
       draft: {
         given: { ar: "عبدالله", en: "Abdullah" },
         surname: { ar: "المصري", en: "Al-Masri" },
@@ -328,28 +438,34 @@ function seedPatients(): Patient[] {
   ];
 
   const patients: Patient[] = [];
+  const idByKey = new Map<string, string>();
+
   for (const entry of drafts) {
     const id = nextPatientId(entry.draft.visitDate, patients);
     const visitDate = entry.draft.visitDate;
+    idByKey.set(entry.key, id);
 
     const charges: PatientCharge[] = [];
     entry.tests.forEach((testId, index) => {
       const test = findTest(testId);
       if (!test) return;
-      charges.push(
-        buildCharge(
-          id,
-          index + 1,
-          {
-            testId,
-            price: test.pmpPrice,
-            currency: test.currency,
-            expectedRelease: addDays(visitDate, test.turnaroundDays),
-          },
-          test,
-          visitDate,
-        ),
+      const charge = buildCharge(
+        id,
+        index + 1,
+        {
+          testId,
+          price: test.pmpPrice,
+          currency: test.currency,
+          expectedRelease: addDays(visitDate, test.turnaroundDays),
+        },
+        test,
+        visitDate,
       );
+      if (entry.cancelled?.includes(index)) {
+        charge.status = "cancelled";
+        charge.cancelledOn = visitDate;
+      }
+      charges.push(charge);
     });
 
     const payments: PatientPayment[] = [];
@@ -368,6 +484,7 @@ function seedPatients(): Patient[] {
 
     patients.push({
       ...entry.draft,
+      householdOf: entry.under ? (idByKey.get(entry.under) ?? null) : null,
       id,
       charges,
       payments,
@@ -382,7 +499,19 @@ function read(): Patient[] | null {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Patient[];
-    return Array.isArray(parsed) ? parsed : null;
+    if (!Array.isArray(parsed)) return null;
+    // Records written before households and cancellations existed are still
+    // readable, so nothing typed at the counter is lost on an upgrade.
+    return parsed.map((patient) => ({
+      ...patient,
+      householdOf: patient.householdOf ?? null,
+      charges: (patient.charges ?? []).map((charge) => ({
+        ...charge,
+        status: charge.status ?? "active",
+        cancelledOn: charge.cancelledOn ?? null,
+      })),
+      payments: patient.payments ?? [],
+    }));
   } catch {
     return null;
   }
@@ -425,7 +554,39 @@ export function usePatients() {
   }, []);
 
   const remove = useCallback((id: string) => {
-    setPatients((prev) => prev.filter((patient) => patient.id !== id));
+    setPatients((prev) =>
+      prev
+        .filter((patient) => patient.id !== id)
+        // Relatives outlive the record they were filed under and become
+        // ledger entries of their own rather than disappearing with it.
+        .map((patient) =>
+          patient.householdOf === id
+            ? { ...patient, householdOf: null }
+            : patient,
+        ),
+    );
+  }, []);
+
+  /**
+   * A cancelled test keeps its line on the record for audit but leaves every
+   * total and can never be printed on a receipt again.
+   */
+  const cancelCharge = useCallback((id: string, chargeId: string) => {
+    const today = toDateKey(new Date());
+    setPatients((prev) =>
+      prev.map((patient) =>
+        patient.id === id
+          ? {
+              ...patient,
+              charges: patient.charges.map((charge) =>
+                charge.id === chargeId
+                  ? { ...charge, status: "cancelled", cancelledOn: today }
+                  : charge,
+              ),
+            }
+          : patient,
+      ),
+    );
   }, []);
 
   /**
@@ -486,5 +647,5 @@ export function usePatients() {
     [patients],
   );
 
-  return { patients, create, update, remove, addVisit };
+  return { patients, create, update, remove, cancelCharge, addVisit };
 }

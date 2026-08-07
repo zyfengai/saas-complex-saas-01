@@ -1,14 +1,22 @@
 import { motion } from "framer-motion";
 import { useI18n } from "@/i18n";
-import { IconPencil, IconPlus, IconTrash } from "@/icons";
+import {
+  IconClose,
+  IconPencil,
+  IconPlus,
+  IconReceipt,
+  IconTrash,
+} from "@/icons";
 import { formatAmount, formatFigure } from "@/lib/money";
 import {
   ageFrom,
   balanceOf,
   chargesTotal,
+  fullName,
   paidTotal,
   type BiName,
   type Patient,
+  type PatientPayment,
 } from "@/data/patients";
 
 function Particular({
@@ -50,18 +58,28 @@ function NameParticular({ label, name }: { label: string; name: BiName }) {
 
 export function PatientRecord({
   patient,
+  members,
+  head,
   canManage,
   canBook,
   onEdit,
   onDelete,
   onAddVisit,
+  onAddMember,
+  onCancelCharge,
+  onReceipt,
 }: {
   patient: Patient;
+  members: Patient[];
+  head: Patient | null;
   canManage: boolean;
   canBook: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onAddVisit: () => void;
+  onAddMember: () => void;
+  onCancelCharge: (chargeId: string) => void;
+  onReceipt: (payment: PatientPayment) => void;
 }) {
   const { t, lang, num, date, time } = useI18n();
 
@@ -120,6 +138,50 @@ export function PatientRecord({
             />
           </dl>
 
+          <h4 className="label-caps text-ink border-line mt-8 mb-1 flex items-baseline justify-between border-b pb-3">
+            <span>{t.family.title}</span>
+            {head ? (
+              <span className="text-ink-faint normal-case">
+                {t.family.memberOf} {fullName(head, lang)}
+              </span>
+            ) : (
+              members.length > 0 && (
+                <span className="tnum text-ink-faint">
+                  {num(members.length + 1)} {t.family.count}
+                </span>
+              )
+            )}
+          </h4>
+
+          {members.length === 0 ? (
+            <p className="text-ink-faint py-3 text-[14px]">{t.family.none}</p>
+          ) : (
+            <ul className="divide-line-soft divide-y divide-dotted">
+              {members.map((member) => {
+                const memberBalance = balanceOf(member);
+                return (
+                  <li
+                    key={member.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5"
+                  >
+                    <span className="text-[15px]">
+                      {fullName(member, lang)}
+                      <span className="tnum text-ink-faint ms-2 text-[12.5px] tracking-[0.1em]">
+                        {member.id}
+                      </span>
+                    </span>
+                    <span className="tnum text-clay text-[14px] whitespace-nowrap">
+                      {formatFigure(memberBalance, "IQD")}
+                      <span className="ms-1.5 text-[11px] tracking-[0.1em]">
+                        IQD
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
           {canManage && (
             <div className="mt-6 flex flex-wrap gap-3">
               {canBook && (
@@ -132,6 +194,14 @@ export function PatientRecord({
                   {t.patients.addTests}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onAddMember}
+                className="border-line hover:border-ink hover:bg-paper flex items-center gap-2 border px-4 py-2.5 text-[14px] transition-colors duration-200"
+              >
+                <IconPlus width={16} height={16} />
+                {t.family.add}
+              </button>
               <button
                 type="button"
                 onClick={onEdit}
@@ -183,39 +253,76 @@ export function PatientRecord({
                     >
                       {t.patients.price}
                     </th>
+                    {canBook && <th scope="col" className="w-8 pb-2.5" />}
                   </tr>
                 </thead>
                 <tbody>
-                  {patient.charges.map((charge) => (
-                    <tr
-                      key={charge.id}
-                      className="border-line-soft border-b border-dotted"
-                    >
-                      <td className="py-2.5 pe-4 text-[15px]">
-                        {lang === "ar" ? charge.nameAr : charge.name}
-                        <span className="text-ink-faint block text-[12.5px]">
-                          {lang === "ar" ? charge.providerAr : charge.provider}
-                        </span>
-                      </td>
-                      <td className="tnum text-ink-soft py-2.5 pe-4 text-[14px] whitespace-nowrap">
-                        {charge.expectedRelease ? (
-                          date(charge.expectedRelease)
-                        ) : (
-                          <span className="text-ink-faint">
-                            {t.patients.pending}
+                  {patient.charges.map((charge) => {
+                    const dead = charge.status === "cancelled";
+                    return (
+                      <tr
+                        key={charge.id}
+                        className="border-line-soft border-b border-dotted"
+                      >
+                        <td className="py-2.5 pe-4 text-[15px]">
+                          <span className={dead ? "line-through" : undefined}>
+                            {lang === "ar" ? charge.nameAr : charge.name}
                           </span>
-                        )}
-                      </td>
-                      <td className="tnum py-2.5 text-end text-[15px] whitespace-nowrap">
-                        {formatAmount(charge.price, charge.currency)}
-                        {charge.currency !== "IQD" && (
+                          {dead && (
+                            <span className="label-caps text-clay border-clay-soft ms-2 border px-1.5 py-0.5 align-middle text-[10px]">
+                              {t.charge.cancelled}
+                            </span>
+                          )}
                           <span className="text-ink-faint block text-[12.5px]">
-                            ≈ {formatAmount(charge.amountIqd, "IQD")}
+                            {lang === "ar"
+                              ? charge.providerAr
+                              : charge.provider}
                           </span>
+                        </td>
+                        <td className="tnum text-ink-soft py-2.5 pe-4 text-[14px] whitespace-nowrap">
+                          {dead ? (
+                            <span className="text-ink-faint">—</span>
+                          ) : charge.expectedRelease ? (
+                            date(charge.expectedRelease)
+                          ) : (
+                            <span className="text-ink-faint">
+                              {t.patients.pending}
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          className={[
+                            "tnum py-2.5 text-end text-[15px] whitespace-nowrap",
+                            dead ? "text-ink-faint line-through" : "",
+                          ].join(" ")}
+                        >
+                          {formatAmount(charge.price, charge.currency)}
+                          {charge.currency !== "IQD" && (
+                            <span className="text-ink-faint block text-[12.5px]">
+                              ≈ {formatAmount(charge.amountIqd, "IQD")}
+                            </span>
+                          )}
+                        </td>
+                        {canBook && (
+                          <td className="py-2.5 ps-2 text-end align-middle">
+                            {!dead && (
+                              <button
+                                type="button"
+                                onClick={() => onCancelCharge(charge.id)}
+                                title={t.charge.cancel}
+                                aria-label={`${t.charge.cancel} — ${
+                                  lang === "ar" ? charge.nameAr : charge.name
+                                }`}
+                                className="text-ink-faint hover:text-clay hover:bg-clay-wash rounded-none p-1 transition-colors duration-150"
+                              >
+                                <IconClose width={15} height={15} />
+                              </button>
+                            )}
+                          </td>
                         )}
-                      </td>
-                    </tr>
-                  ))}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -257,6 +364,7 @@ export function PatientRecord({
                     >
                       {t.patients.amount}
                     </th>
+                    <th scope="col" className="w-8 pb-2.5" />
                   </tr>
                 </thead>
                 <tbody>
@@ -281,6 +389,17 @@ export function PatientRecord({
                             ≈ {formatAmount(payment.amountIqd, "IQD")}
                           </span>
                         )}
+                      </td>
+                      <td className="py-2.5 ps-2 text-end align-middle">
+                        <button
+                          type="button"
+                          onClick={() => onReceipt(payment)}
+                          title={t.receiptDoc.title}
+                          aria-label={`${t.receiptDoc.title} ${payment.receiptNo}`}
+                          className="text-ink-faint hover:text-ink hover:bg-paper rounded-none p-1 transition-colors duration-150"
+                        >
+                          <IconReceipt width={16} height={16} />
+                        </button>
                       </td>
                     </tr>
                   ))}

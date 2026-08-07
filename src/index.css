@@ -119,6 +119,118 @@ button {
   opacity: 0.45;
 }
 
+/* ---------------------------------------------------------------------------
+   Printed receipt.
+
+   The slip is always laid out at true A4 so what the preview shows is what
+   the printer produces. Its body is measured after render and scaled down by
+   --receipt-fit when a long visit would otherwise run past the page, which is
+   what keeps every receipt to exactly one sheet without ever clipping a line.
+--------------------------------------------------------------------------- */
+.receipt-page {
+  --receipt-fit: 1;
+  --receipt-pad: 14mm;
+  width: 210mm;
+  height: 296mm;
+  overflow: hidden;
+  background: #ffffff;
+  color: #14110e;
+  font-family: "Source Serif 4", "Amiri", Georgia, serif;
+  font-size: 11px;
+  line-height: 1.45;
+  padding: var(--receipt-pad);
+  display: flex;
+  flex-direction: column;
+}
+
+.receipt-page * {
+  border-color: #14110e;
+}
+
+.receipt-fit {
+  transform: scale(var(--receipt-fit));
+  transform-origin: top left;
+  width: calc(100% / var(--receipt-fit));
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.receipt-tinted {
+  background: #f7f1e5;
+  color: #2a211a;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.receipt-rule {
+  border: 0;
+  border-top: 1px solid #14110e;
+  margin: 0;
+}
+
+.receipt-hair {
+  border: 0;
+  border-top: 1px dotted #9a9186;
+  margin: 0;
+}
+
+.receipt-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.receipt-table th,
+.receipt-table td {
+  padding: 2.4mm 0;
+  vertical-align: top;
+  border-bottom: 1px dotted #9a9186;
+}
+
+.receipt-table th {
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 400;
+  border-bottom: 1px solid #14110e;
+}
+
+/* Only the slip reaches the printer, and it owns the whole sheet. */
+.print-host {
+  display: none;
+}
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body > *:not(.print-host) {
+    display: none !important;
+  }
+
+  .print-host {
+    display: block !important;
+  }
+
+  .paper-grain {
+    display: none !important;
+  }
+
+  .receipt-page {
+    break-inside: avoid;
+    break-after: avoid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
