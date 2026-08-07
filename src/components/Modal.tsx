@@ -9,7 +9,7 @@ type ModalProps = {
   title: string;
   subtitle?: string;
   children: ReactNode;
-  width?: "sm" | "lg";
+  width?: "sm" | "lg" | "xl";
 };
 
 export function Modal({
@@ -52,7 +52,11 @@ export function Modal({
             aria-label={title}
             className={[
               "bg-paper border-line relative w-full rounded-[4px] border shadow-[0_24px_60px_-30px_rgba(42,33,26,0.5)]",
-              width === "lg" ? "max-w-2xl" : "max-w-md",
+              width === "xl"
+                ? "max-w-4xl"
+                : width === "lg"
+                  ? "max-w-2xl"
+                  : "max-w-md",
             ].join(" ")}
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}

@@ -1,17 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
 import { normalizeArabic } from "@/lib/transliterate";
+import { toIqd, type Currency } from "@/lib/money";
+import { findTest, type CatalogTest } from "@/data/catalog";
 
-const STORE_KEY = "lm.patients.v1";
+const STORE_KEY = "lm.patients.v2";
 
 /** A name recorded in both scripts; the Latin form is transliterated on entry. */
 export type BiName = { ar: string; en: string };
 
+/**
+ * A test booked on a visit. The catalogue price is only a reference, so the
+ * amount actually agreed at the counter is stored here together with the
+ * currency it was quoted in and its dinar equivalent at the house rate.
+ */
 export type PatientCharge = {
   id: string;
+  testId: string;
+  code: string;
   name: string;
   nameAr: string;
-  qty: number;
-  unitPrice: number;
+  provider: string;
+  providerAr: string;
+  price: number;
+  currency: Currency;
+  amountIqd: number;
+  /** Hand-entered by the front desk when the test is booked. */
+  expectedRelease: string;
+  addedOn: string;
 };
 
 export type PaymentMethod = "cash" | "card" | "transfer";
@@ -19,7 +34,11 @@ export type PaymentMethod = "cash" | "card" | "transfer";
 export type PatientPayment = {
   id: string;
   receiptNo: string;
+  /** Collection day. A patient may only be receipted once per day. */
+  date: string;
   amount: number;
+  currency: Currency;
+  amountIqd: number;
   method: PaymentMethod;
   at: string;
 };
@@ -43,6 +62,29 @@ export type PatientDraft = Omit<
   "id" | "charges" | "payments" | "createdAt"
 >;
 
+export type ChargeDraft = {
+  testId: string;
+  price: number;
+  currency: Currency;
+  expectedRelease: string;
+};
+
+export type PaymentDraft = {
+  date: string;
+  amount: number;
+  currency: Currency;
+  method: PaymentMethod;
+};
+
+export type VisitDraft = {
+  charges: ChargeDraft[];
+  payment: PaymentDraft | null;
+};
+
+export type VisitResult =
+  | { ok: true; receiptNo: string | null }
+  | { ok: false; conflict: PatientPayment };
+
 export const EMPTY_DRAFT: PatientDraft = {
   given: { ar: "", en: "" },
   surname: { ar: "", en: "" },
@@ -58,6 +100,13 @@ export function toDateKey(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+export function addDays(isoDate: string, days: number): string {
+  const date = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  date.setDate(date.getDate() + days);
+  return toDateKey(date);
 }
 
 function compactDate(isoDate: string): string {
@@ -79,8 +128,8 @@ export function nextPatientId(visitDate: string, existing: Patient[]): string {
   return `${prefix}${String(highest + 1).padStart(3, "0")}`;
 }
 
-export function nextReceiptNo(existing: Patient[], at: Date): string {
-  const prefix = `RCP${compactDate(toDateKey(at))}`;
+export function nextReceiptNo(existing: Patient[], date: string): string {
+  const prefix = `RCP${compactDate(date)}`;
   let highest = 0;
   for (const patient of existing) {
     for (const payment of patient.payments) {
@@ -92,19 +141,25 @@ export function nextReceiptNo(existing: Patient[], at: Date): string {
   return `${prefix}${String(highest + 1).padStart(3, "0")}`;
 }
 
+/** All ledger totals are kept in dinars, the currency the lab settles in. */
 export function chargesTotal(patient: Patient): number {
-  return patient.charges.reduce(
-    (sum, charge) => sum + charge.qty * charge.unitPrice,
-    0,
-  );
+  return patient.charges.reduce((sum, charge) => sum + charge.amountIqd, 0);
 }
 
 export function paidTotal(patient: Patient): number {
-  return patient.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  return patient.payments.reduce((sum, payment) => sum + payment.amountIqd, 0);
 }
 
 export function balanceOf(patient: Patient): number {
   return chargesTotal(patient) - paidTotal(patient);
+}
+
+/** The receipt already issued to this patient on that day, if any. */
+export function paymentOn(
+  patient: Patient,
+  date: string,
+): PatientPayment | undefined {
+  return patient.payments.find((payment) => payment.date === date);
 }
 
 export function fullName(patient: Patient, lang: "en" | "ar"): string {
@@ -170,6 +225,29 @@ export function searchPatients(patients: Patient[], query: string): Patient[] {
   return sortByVisitDate(matches);
 }
 
+function buildCharge(
+  patientId: string,
+  serial: number,
+  draft: ChargeDraft,
+  test: CatalogTest,
+  addedOn: string,
+): PatientCharge {
+  return {
+    id: `${patientId}-C${String(serial).padStart(3, "0")}`,
+    testId: test.id,
+    code: test.code,
+    name: test.name,
+    nameAr: test.nameAr,
+    provider: test.provider,
+    providerAr: test.providerAr,
+    price: draft.price,
+    currency: draft.currency,
+    amountIqd: toIqd(draft.price, draft.currency),
+    expectedRelease: draft.expectedRelease,
+    addedOn,
+  };
+}
+
 function daysAgo(days: number): string {
   const date = new Date();
   date.setDate(date.getDate() - days);
@@ -179,8 +257,8 @@ function daysAgo(days: number): string {
 function seedPatients(): Patient[] {
   const drafts: {
     draft: PatientDraft;
-    charges: PatientCharge[];
-    paid: { amount: number; method: PaymentMethod; daysAgo: number }[];
+    tests: string[];
+    paid: { amount: number; currency: Currency; method: PaymentMethod } | null;
   }[] = [
     {
       draft: {
@@ -192,37 +270,8 @@ function seedPatients(): Patient[] {
         visitDate: daysAgo(0),
         referringDoctor: "Dr. Lina Darwish",
       },
-      charges: [
-        {
-          id: "T-CBC",
-          name: "Complete Blood Count (CBC)",
-          nameAr: "صورة دم كاملة (CBC)",
-          qty: 1,
-          unitPrice: 45,
-        },
-        {
-          id: "T-LFT",
-          name: "Liver Function Test (LFT)",
-          nameAr: "وظائف الكبد (LFT)",
-          qty: 1,
-          unitPrice: 65,
-        },
-        {
-          id: "T-VITD",
-          name: "Vitamin D (25-OH)",
-          nameAr: "فيتامين د (25-OH)",
-          qty: 1,
-          unitPrice: 80,
-        },
-        {
-          id: "T-FERR",
-          name: "Serum Ferritin",
-          nameAr: "الفيريتين في المصل",
-          qty: 1,
-          unitPrice: 55,
-        },
-      ],
-      paid: [{ amount: 150, method: "cash", daysAgo: 0 }],
+      tests: ["T-CBC", "T-LFT", "T-VITD", "T-FERR"],
+      paid: { amount: 60000, currency: "IQD", method: "cash" },
     },
     {
       draft: {
@@ -234,23 +283,8 @@ function seedPatients(): Patient[] {
         visitDate: daysAgo(0),
         referringDoctor: "Dr. Hisham Nassar",
       },
-      charges: [
-        {
-          id: "T-TSH",
-          name: "Thyroid Panel (TSH, T3, T4)",
-          nameAr: "فحص الغدة الدرقية (TSH, T3, T4)",
-          qty: 1,
-          unitPrice: 95,
-        },
-        {
-          id: "T-CBC",
-          name: "Complete Blood Count (CBC)",
-          nameAr: "صورة دم كاملة (CBC)",
-          qty: 1,
-          unitPrice: 45,
-        },
-      ],
-      paid: [{ amount: 140, method: "card", daysAgo: 0 }],
+      tests: ["T-TSH", "T-CBC"],
+      paid: { amount: 50000, currency: "IQD", method: "card" },
     },
     {
       draft: {
@@ -262,30 +296,8 @@ function seedPatients(): Patient[] {
         visitDate: daysAgo(1),
         referringDoctor: "Dr. Lina Darwish",
       },
-      charges: [
-        {
-          id: "T-HBA1C",
-          name: "HbA1c",
-          nameAr: "السكر التراكمي (HbA1c)",
-          qty: 1,
-          unitPrice: 60,
-        },
-        {
-          id: "T-LIPID",
-          name: "Lipid Profile",
-          nameAr: "صورة الدهون",
-          qty: 1,
-          unitPrice: 70,
-        },
-        {
-          id: "T-RFT",
-          name: "Renal Function Test",
-          nameAr: "وظائف الكلى",
-          qty: 1,
-          unitPrice: 65,
-        },
-      ],
-      paid: [{ amount: 195, method: "cash", daysAgo: 1 }],
+      tests: ["T-HBA1C", "T-LIPID", "T-RFT"],
+      paid: { amount: 57500, currency: "IQD", method: "cash" },
     },
     {
       draft: {
@@ -297,23 +309,8 @@ function seedPatients(): Patient[] {
         visitDate: daysAgo(3),
         referringDoctor: "Dr. Rami Kanaan",
       },
-      charges: [
-        {
-          id: "T-CBC",
-          name: "Complete Blood Count (CBC)",
-          nameAr: "صورة دم كاملة (CBC)",
-          qty: 1,
-          unitPrice: 45,
-        },
-        {
-          id: "T-IRON",
-          name: "Iron Studies",
-          nameAr: "دراسة الحديد",
-          qty: 1,
-          unitPrice: 75,
-        },
-      ],
-      paid: [{ amount: 60, method: "cash", daysAgo: 3 }],
+      tests: ["T-CELIAC", "T-CBC"],
+      paid: { amount: 40, currency: "USD", method: "transfer" },
     },
     {
       draft: {
@@ -325,48 +322,56 @@ function seedPatients(): Patient[] {
         visitDate: daysAgo(9),
         referringDoctor: "Dr. Hisham Nassar",
       },
-      charges: [
-        {
-          id: "T-PSA",
-          name: "PSA (Total)",
-          nameAr: "مستضد البروستاتا (PSA)",
-          qty: 1,
-          unitPrice: 85,
-        },
-      ],
-      paid: [{ amount: 85, method: "transfer", daysAgo: 9 }],
+      tests: ["T-PSA"],
+      paid: { amount: 37500, currency: "IQD", method: "transfer" },
     },
   ];
 
   const patients: Patient[] = [];
-  let paymentSerial = 0;
   for (const entry of drafts) {
     const id = nextPatientId(entry.draft.visitDate, patients);
-    const payments: PatientPayment[] = [];
-    for (const payment of entry.paid) {
-      const at = new Date();
-      at.setDate(at.getDate() - payment.daysAgo);
-      paymentSerial += 1;
-      payments.push({
-        id: `PM-${String(paymentSerial).padStart(3, "0")}`,
-        receiptNo: nextReceiptNo(
-          [
-            ...patients,
-            { ...entry.draft, id, charges: [], payments, createdAt: "" },
-          ],
-          at,
+    const visitDate = entry.draft.visitDate;
+
+    const charges: PatientCharge[] = [];
+    entry.tests.forEach((testId, index) => {
+      const test = findTest(testId);
+      if (!test) return;
+      charges.push(
+        buildCharge(
+          id,
+          index + 1,
+          {
+            testId,
+            price: test.pmpPrice,
+            currency: test.currency,
+            expectedRelease: addDays(visitDate, test.turnaroundDays),
+          },
+          test,
+          visitDate,
         ),
-        amount: payment.amount,
-        method: payment.method,
-        at: at.toISOString(),
+      );
+    });
+
+    const payments: PatientPayment[] = [];
+    if (entry.paid) {
+      payments.push({
+        id: `${id}-P001`,
+        receiptNo: nextReceiptNo(patients, visitDate),
+        date: visitDate,
+        amount: entry.paid.amount,
+        currency: entry.paid.currency,
+        amountIqd: toIqd(entry.paid.amount, entry.paid.currency),
+        method: entry.paid.method,
+        at: `${visitDate}T10:30:00`,
       });
     }
+
     patients.push({
       ...entry.draft,
       id,
-      charges: entry.charges,
+      charges,
       payments,
-      createdAt: new Date().toISOString(),
+      createdAt: `${visitDate}T09:15:00`,
     });
   }
   return patients;
@@ -423,5 +428,63 @@ export function usePatients() {
     setPatients((prev) => prev.filter((patient) => patient.id !== id));
   }, []);
 
-  return { patients, create, update, remove };
+  /**
+   * Books the tests chosen at the counter and, optionally, the single receipt
+   * that patient may be issued on that day. A second receipt for the same day
+   * is refused and the existing one is handed back so the desk can name it.
+   */
+  const addVisit = useCallback(
+    (id: string, visit: VisitDraft): VisitResult => {
+      const patient = patients.find((entry) => entry.id === id);
+      if (!patient) return { ok: true, receiptNo: null };
+
+      if (visit.payment) {
+        const clash = paymentOn(patient, visit.payment.date);
+        if (clash) return { ok: false, conflict: clash };
+      }
+
+      const today = toDateKey(new Date());
+      let serial = patient.charges.length;
+      const charges: PatientCharge[] = [];
+      for (const draft of visit.charges) {
+        const test = findTest(draft.testId);
+        if (!test) continue;
+        serial += 1;
+        charges.push(buildCharge(id, serial, draft, test, today));
+      }
+
+      let receipt: PatientPayment | null = null;
+      if (visit.payment) {
+        receipt = {
+          id: `${id}-P${String(patient.payments.length + 1).padStart(3, "0")}`,
+          receiptNo: nextReceiptNo(patients, visit.payment.date),
+          date: visit.payment.date,
+          amount: visit.payment.amount,
+          currency: visit.payment.currency,
+          amountIqd: toIqd(visit.payment.amount, visit.payment.currency),
+          method: visit.payment.method,
+          at: new Date().toISOString(),
+        };
+      }
+
+      setPatients((prev) =>
+        prev.map((entry) =>
+          entry.id === id
+            ? {
+                ...entry,
+                charges: [...entry.charges, ...charges],
+                payments: receipt
+                  ? [...entry.payments, receipt]
+                  : entry.payments,
+              }
+            : entry,
+        ),
+      );
+
+      return { ok: true, receiptNo: receipt?.receiptNo ?? null };
+    },
+    [patients],
+  );
+
+  return { patients, create, update, remove, addVisit };
 }

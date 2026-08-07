@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { useI18n } from "@/i18n";
-import { IconPencil, IconTrash } from "@/icons";
+import { IconPencil, IconPlus, IconTrash } from "@/icons";
+import { formatAmount, formatFigure } from "@/lib/money";
 import {
   ageFrom,
   balanceOf,
@@ -50,15 +51,19 @@ function NameParticular({ label, name }: { label: string; name: BiName }) {
 export function PatientRecord({
   patient,
   canManage,
+  canBook,
   onEdit,
   onDelete,
+  onAddVisit,
 }: {
   patient: Patient;
   canManage: boolean;
+  canBook: boolean;
   onEdit: () => void;
   onDelete: () => void;
+  onAddVisit: () => void;
 }) {
-  const { t, lang, money, num, date, time } = useI18n();
+  const { t, lang, num, date, time } = useI18n();
 
   const charges = chargesTotal(patient);
   const paid = paidTotal(patient);
@@ -117,6 +122,16 @@ export function PatientRecord({
 
           {canManage && (
             <div className="mt-6 flex flex-wrap gap-3">
+              {canBook && (
+                <button
+                  type="button"
+                  onClick={onAddVisit}
+                  className="bg-ink text-paper hover:bg-clay flex items-center gap-2 px-4 py-2.5 text-[14px] transition-colors duration-200"
+                >
+                  <IconPlus width={16} height={16} />
+                  {t.patients.addTests}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onEdit}
@@ -146,28 +161,64 @@ export function PatientRecord({
               {t.patients.noCharges}
             </p>
           ) : (
-            <table className="w-full border-collapse">
-              <tbody>
-                {patient.charges.map((charge) => (
-                  <tr
-                    key={charge.id}
-                    className="border-line-soft border-b border-dotted"
-                  >
-                    <td className="py-2.5 pe-4 text-[15px]">
-                      {lang === "ar" ? charge.nameAr : charge.name}
-                      {charge.qty > 1 && (
-                        <span className="text-ink-faint tnum ms-2 text-[13px]">
-                          ×{num(charge.qty)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="tnum py-2.5 text-end text-[15px] whitespace-nowrap">
-                      {money(charge.qty * charge.unitPrice)}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] border-collapse">
+                <thead>
+                  <tr className="border-line border-b">
+                    <th
+                      scope="col"
+                      className="label-caps text-ink-soft pb-2.5 text-start font-normal"
+                    >
+                      {t.visit.test}
+                    </th>
+                    <th
+                      scope="col"
+                      className="label-caps text-ink-soft pb-2.5 text-start font-normal"
+                    >
+                      {t.patients.expectedRelease}
+                    </th>
+                    <th
+                      scope="col"
+                      className="label-caps text-ink-soft pb-2.5 text-end font-normal"
+                    >
+                      {t.patients.price}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {patient.charges.map((charge) => (
+                    <tr
+                      key={charge.id}
+                      className="border-line-soft border-b border-dotted"
+                    >
+                      <td className="py-2.5 pe-4 text-[15px]">
+                        {lang === "ar" ? charge.nameAr : charge.name}
+                        <span className="text-ink-faint block text-[12.5px]">
+                          {lang === "ar" ? charge.providerAr : charge.provider}
+                        </span>
+                      </td>
+                      <td className="tnum text-ink-soft py-2.5 pe-4 text-[14px] whitespace-nowrap">
+                        {charge.expectedRelease ? (
+                          date(charge.expectedRelease)
+                        ) : (
+                          <span className="text-ink-faint">
+                            {t.patients.pending}
+                          </span>
+                        )}
+                      </td>
+                      <td className="tnum py-2.5 text-end text-[15px] whitespace-nowrap">
+                        {formatAmount(charge.price, charge.currency)}
+                        {charge.currency !== "IQD" && (
+                          <span className="text-ink-faint block text-[12.5px]">
+                            ≈ {formatAmount(charge.amountIqd, "IQD")}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <h4 className="label-caps text-ink border-line mt-8 mb-1 border-b pb-3">
@@ -218,13 +269,18 @@ export function PatientRecord({
                         {payment.receiptNo}
                       </td>
                       <td className="tnum text-ink-soft py-2.5 pe-4 text-[15px] whitespace-nowrap">
-                        {date(payment.at)}
+                        {date(payment.date)}
                       </td>
                       <td className="text-ink-soft py-2.5 pe-4 text-[15px]">
                         {methodLabel[payment.method]}
                       </td>
                       <td className="tnum py-2.5 text-end text-[15px] whitespace-nowrap">
-                        {money(payment.amount)}
+                        {formatAmount(payment.amount, payment.currency)}
+                        {payment.currency !== "IQD" && (
+                          <span className="text-ink-faint block text-[12.5px]">
+                            ≈ {formatAmount(payment.amountIqd, "IQD")}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -238,20 +294,23 @@ export function PatientRecord({
               <dt className="label-caps text-ink-soft">
                 {t.patients.totalCharges}
               </dt>
-              <dd className="tnum text-[16px]">{money(charges)}</dd>
+              <dd className="tnum text-[16px]">
+                {formatAmount(charges, "IQD")}
+              </dd>
             </div>
             <div className="border-line flex items-baseline justify-between border-b py-1.5 pb-4">
               <dt className="label-caps text-ink-soft">
                 {t.patients.totalPaid}
               </dt>
-              <dd className="tnum text-[16px]">{money(paid)}</dd>
+              <dd className="tnum text-[16px]">{formatAmount(paid, "IQD")}</dd>
             </div>
             <div className="flex items-baseline justify-between pt-5">
               <dt className="label-caps text-ink font-semibold">
                 {t.patients.balance}
               </dt>
               <dd className="tnum font-display text-clay text-[28px] leading-none sm:text-[32px]">
-                {money(balance)}
+                {formatFigure(balance, "IQD")}
+                <span className="ms-2 text-[15px] tracking-[0.1em]">IQD</span>
               </dd>
             </div>
           </dl>

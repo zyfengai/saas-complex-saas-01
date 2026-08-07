@@ -186,6 +186,60 @@ export const en = {
     requiredGiven: "Enter the patient's first name.",
     requiredSurname: "Enter the surname.",
     requiredVisit: "Enter the visit date.",
+
+    addTests: "Tests & payment",
+    price: "Price",
+    expectedRelease: "Expected release",
+    pending: "Not set",
+  },
+
+  visit: {
+    title: "Tests and payment",
+    subtitle: "Book the tests for this visit and take the payment.",
+
+    catalog: "Test catalogue",
+    searchPlaceholder: "Test name, code or provider",
+    noTests: "No test in the catalogue matches this search.",
+    test: "Test",
+    provider: "Provider",
+    providerPrice: "Provider price",
+    pmpPrice: "PMP price",
+    add: "Add",
+    added: "Added",
+
+    selected: "Tests on this visit",
+    noneSelected: "No test chosen yet — search the catalogue above.",
+    priceApplied: "Price applied",
+    expectedRelease: "Expected release",
+    remove: "Remove",
+    catalogNote:
+      "Catalogue prices are a reference only. Type the price actually agreed and the date the result is expected.",
+    rateNote: "Dollars are booked at the house rate of 1,480 IQD.",
+    testsTotal: "Tests on this visit",
+
+    payment: "Payment",
+    paymentDate: "Payment date",
+    paymentAmount: "Amount received",
+    method: "Method",
+    receiptHint: "The receipt number is issued when the visit is saved.",
+    skipHint: "Leave the amount empty to book the tests without a receipt.",
+
+    outstandingBefore: "Outstanding before",
+    newBalance: "Remaining balance",
+
+    duplicateTitle: "A receipt was already issued on this date",
+    duplicateBody:
+      "A patient may only be receipted once per day. Choose another date or edit the existing receipt.",
+
+    requirePrice: "Enter the price applied for every test.",
+    requireAmount: "Enter an amount greater than zero.",
+    tooMuch: "The amount is larger than the outstanding balance.",
+    requireSomething: "Add at least one test, or enter a payment.",
+
+    save: "Save visit",
+    cancel: "Cancel",
+    saved: "Visit saved",
+    savedWithReceipt: "Visit saved — receipt",
   },
 
   common: {
@@ -383,6 +437,60 @@ export const ar: Dict = {
     requiredGiven: "أدخل الاسم الأول للمريض.",
     requiredSurname: "أدخل اسم العائلة.",
     requiredVisit: "أدخل تاريخ الزيارة.",
+
+    addTests: "الفحوصات والدفع",
+    price: "السعر",
+    expectedRelease: "تاريخ الإصدار المتوقع",
+    pending: "غير محدد",
+  },
+
+  visit: {
+    title: "الفحوصات والدفع",
+    subtitle: "اختر فحوصات هذه الزيارة واستلم الدفعة.",
+
+    catalog: "دليل الفحوصات",
+    searchPlaceholder: "اسم الفحص أو رمزه أو الجهة المنفِّذة",
+    noTests: "لا يوجد فحص مطابق لهذا البحث في الدليل.",
+    test: "الفحص",
+    provider: "الجهة المنفِّذة",
+    providerPrice: "سعر الجهة",
+    pmpPrice: "سعر PMP",
+    add: "إضافة",
+    added: "مضاف",
+
+    selected: "فحوصات هذه الزيارة",
+    noneSelected: "لم يُختر أي فحص بعد — ابحث في الدليل أعلاه.",
+    priceApplied: "السعر المعتمد",
+    expectedRelease: "تاريخ الإصدار المتوقع",
+    remove: "إزالة",
+    catalogNote:
+      "أسعار الدليل للاسترشاد فقط. أدخل السعر المتفق عليه فعليًا وتاريخ صدور النتيجة المتوقع.",
+    rateNote: "يُحتسب الدولار بسعر ثابت قدره 1,480 دينارًا.",
+    testsTotal: "فحوصات هذه الزيارة",
+
+    payment: "الدفع",
+    paymentDate: "تاريخ الدفع",
+    paymentAmount: "المبلغ المستلم",
+    method: "طريقة الدفع",
+    receiptHint: "يُصدر رقم الإيصال عند حفظ الزيارة.",
+    skipHint: "اترك المبلغ فارغًا لتسجيل الفحوصات دون إيصال.",
+
+    outstandingBefore: "الرصيد قبل الدفع",
+    newBalance: "الرصيد المتبقي",
+
+    duplicateTitle: "صدر إيصال بهذا التاريخ من قبل",
+    duplicateBody:
+      "لا يُسمح بأكثر من إيصال واحد للمريض في اليوم الواحد. اختر تاريخًا آخر أو عدّل الإيصال القائم.",
+
+    requirePrice: "أدخل السعر المعتمد لكل فحص.",
+    requireAmount: "أدخل مبلغًا أكبر من صفر.",
+    tooMuch: "المبلغ أكبر من الرصيد المستحق.",
+    requireSomething: "أضف فحصًا واحدًا على الأقل أو أدخل دفعة.",
+
+    save: "حفظ الزيارة",
+    cancel: "إلغاء",
+    saved: "تم حفظ الزيارة",
+    savedWithReceipt: "تم حفظ الزيارة — الإيصال",
   },
 
   common: {

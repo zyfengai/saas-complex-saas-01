@@ -4,8 +4,10 @@ import { useAuth } from "@/auth/AuthContext";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PatientFormModal } from "@/components/PatientFormModal";
 import { Toast } from "@/components/Toast";
+import { VisitModal } from "@/components/VisitModal";
 import { useI18n } from "@/i18n";
 import { IconChevronDown, IconPlus, IconSearch } from "@/icons";
+import { formatFigure } from "@/lib/money";
 import { PatientRecord } from "@/sections/PatientRecord";
 import {
   balanceOf,
@@ -14,24 +16,29 @@ import {
   usePatients,
   type Patient,
   type PatientDraft,
+  type VisitDraft,
 } from "@/data/patients";
 
 const ROW_GRID =
   "grid-cols-2 gap-x-5 gap-y-1 sm:grid-cols-[10.5rem_minmax(0,1fr)_8rem_8rem_1.5rem] sm:items-baseline sm:gap-6";
 
 export function Patients() {
-  const { t, lang, money, date, num } = useI18n();
+  const { t, lang, date, num } = useI18n();
   const { can } = useAuth();
-  const { patients, create, update, remove } = usePatients();
+  const { patients, create, update, remove, addVisit } = usePatients();
 
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [formFor, setFormFor] = useState<Patient | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [visitFor, setVisitFor] = useState<Patient | null>(null);
+  const [visitOpen, setVisitOpen] = useState(false);
   const [deleteFor, setDeleteFor] = useState<Patient | null>(null);
   const [notice, setNotice] = useState("");
 
   const canManage = can("patients.manage");
+  const canBook = can("orders.create");
+  const canCollect = can("payments.collect");
   const results = useMemo(
     () => searchPatients(patients, query),
     [patients, query],
@@ -59,6 +66,28 @@ export function Patients() {
       setOpenId(created.id);
       showNotice(`${t.patients.created} — ${created.id}`);
     }
+  };
+
+  // The modal reads from the live list so the duplicate-receipt check always
+  // sees what was booked a moment ago.
+  const visitPatient = visitFor
+    ? (results.find((entry) => entry.id === visitFor.id) ??
+      patients.find((entry) => entry.id === visitFor.id) ??
+      null)
+    : null;
+
+  const submitVisit = (visit: VisitDraft) => {
+    const result = addVisit(visitFor?.id ?? "", visit);
+    if (result.ok) {
+      // Back to the patient just handled, ready for the next step.
+      if (visitFor) setOpenId(visitFor.id);
+      showNotice(
+        result.receiptNo
+          ? `${t.visit.savedWithReceipt} ${result.receiptNo}`
+          : t.visit.saved,
+      );
+    }
+    return result;
   };
 
   return (
@@ -172,7 +201,7 @@ export function Patients() {
                       {patient.id}
                     </span>
                     <span className="tnum text-clay text-end text-[16px] whitespace-nowrap sm:order-4">
-                      {money(balanceOf(patient))}
+                      {formatFigure(balanceOf(patient), "IQD")}
                     </span>
                     <span className="min-w-0 truncate text-[17px] sm:order-2">
                       {primary || secondary}
@@ -215,11 +244,16 @@ export function Patients() {
                         <PatientRecord
                           patient={patient}
                           canManage={canManage}
+                          canBook={canBook}
                           onEdit={() => {
                             setFormFor(patient);
                             setFormOpen(true);
                           }}
                           onDelete={() => setDeleteFor(patient)}
+                          onAddVisit={() => {
+                            setVisitFor(patient);
+                            setVisitOpen(true);
+                          }}
                         />
                       </motion.div>
                     )}
@@ -236,6 +270,14 @@ export function Patients() {
         patient={formFor}
         onClose={() => setFormOpen(false)}
         onSubmit={submit}
+      />
+
+      <VisitModal
+        open={visitOpen}
+        patient={visitPatient}
+        canCollect={canCollect}
+        onClose={() => setVisitOpen(false)}
+        onSubmit={submitVisit}
       />
 
       <ConfirmDialog
