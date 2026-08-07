@@ -5,7 +5,7 @@ import {
   ageFrom,
   balanceOf,
   chargesTotal,
-  paidTotal,
+  netCollected,
   type Patient,
   type PatientPayment,
 } from "@/data/patients";
@@ -254,8 +254,10 @@ export const ReceiptDocument = forwardRef<
     (sum, patient) => sum + chargesTotal(patient),
     0,
   );
+  // Net of anything handed back, so the three figures on the slip reconcile
+  // after a cancellation: charges less held equals the balance shown.
   const grandPaid = people.reduce(
-    (sum, patient) => sum + paidTotal(patient),
+    (sum, patient) => sum + netCollected(patient),
     0,
   );
   const grandBalance = people.reduce(

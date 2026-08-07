@@ -3,7 +3,9 @@ import { toIqd, type Currency } from "@/lib/money";
 import type { TestKind } from "@/data/catalog";
 import {
   activeCharges,
+  creditTotal,
   paidTotal,
+  refundedTotal,
   type Patient,
   type PatientCharge,
 } from "@/data/patients";
@@ -68,6 +70,8 @@ export type SupplierGroup = {
   due: number;
   paid: number;
   outstanding: number;
+  /** Paid out on tests the patient later cancelled. */
+  stranded: number;
 };
 
 /**
@@ -79,6 +83,10 @@ export type Ledger = {
   billed: number;
   /** Actually taken at the counter. */
   collected: number;
+  /** Handed back to patients on cancelled tests. */
+  refunded: number;
+  /** Kept on account for patients whose tests were cancelled. */
+  credit: number;
   /** Still owed by patients — always shown in red. */
   patientDue: number;
   /** Lab-to-lab cost of the same tests, DUO second halves excluded. */
@@ -89,6 +97,12 @@ export type Ledger = {
   settled: number;
   /** Still owed to performing labs. */
   supplierDue: number;
+  /**
+   * Already paid to a performing lab for a test the patient later cancelled.
+   * Nothing more is owed on it, but the money is out of the building and has
+   * to be recovered from the lab, so it is never quietly dropped.
+   */
+  strandedCost: number;
   /** Cash in hand less what the work cost — the profit actually realised. */
   profit: number;
   /** The same margin if every patient settled in full. */
@@ -132,15 +146,22 @@ function subscribe(listener: () => void) {
 
 /**
  * What a line costs PMP. A DUO second half was booked at zero because the
- * partner line already carries the lab's invoice, so it owes nothing.
+ * partner line already carries the lab's invoice, so it owes nothing; a
+ * cancelled test owes nothing either, whatever the catalogue says.
  */
 export function dueOf(charge: PatientCharge): number {
+  if (charge.status === "cancelled") return 0;
   return charge.duo ? 0 : charge.labCostIqd;
 }
 
-/** In-house work is costed but never settled with an outside lab. */
+/**
+ * In-house work is costed but never settled with an outside lab, and a
+ * cancelled test can take no further payment.
+ */
 export function isSettleable(charge: PatientCharge): boolean {
-  return charge.kind === "referral" && !charge.duo;
+  return (
+    charge.kind === "referral" && !charge.duo && charge.status !== "cancelled"
+  );
 }
 
 export function paidFor(
@@ -173,9 +194,13 @@ export function buildLine(
 }
 
 /**
- * Groups every active test by the lab that performs it. Referred work comes
- * first and is ordered by what is still owed, since that is the list somebody
- * has to work through; in-house work trails behind for costing only.
+ * Groups tests by the lab that performs them. Referred work comes first and is
+ * ordered by what is still owed, since that is the list somebody has to work
+ * through; in-house work trails behind for costing only.
+ *
+ * A cancelled test drops out — it owes nothing — unless money has already gone
+ * out to the lab for it, in which case it stays visible so the payment is not
+ * lost from view while it is being recovered.
  */
 export function buildGroups(
   all: Patient[],
@@ -184,7 +209,10 @@ export function buildGroups(
   const groups = new Map<string, SupplierGroup>();
 
   for (const patient of all) {
-    for (const charge of activeCharges(patient)) {
+    for (const charge of patient.charges) {
+      const cancelled = charge.status === "cancelled";
+      if (cancelled && paidFor(charge.id, entries) === 0) continue;
+
       const key = charge.provider;
       let group = groups.get(key);
       if (!group) {
@@ -196,6 +224,7 @@ export function buildGroups(
           due: 0,
           paid: 0,
           outstanding: 0,
+          stranded: 0,
         };
         groups.set(key, group);
       }
@@ -203,6 +232,7 @@ export function buildGroups(
       group.lines.push(line);
       group.due += line.due;
       group.paid += line.paid;
+      if (cancelled) group.stranded += line.paid;
       if (isSettleable(charge)) group.outstanding += line.outstanding;
     }
   }
@@ -227,11 +257,14 @@ function emptyLedger(): Ledger {
   return {
     billed: 0,
     collected: 0,
+    refunded: 0,
+    credit: 0,
     patientDue: 0,
     labCost: 0,
     referralCost: 0,
     settled: 0,
     supplierDue: 0,
+    strandedCost: 0,
     profit: 0,
     billedProfit: 0,
   };
@@ -245,6 +278,9 @@ export function ledgerFor(
 
   for (const patient of all) {
     ledger.collected += paidTotal(patient);
+    ledger.refunded += refundedTotal(patient);
+    ledger.credit += creditTotal(patient);
+
     for (const charge of activeCharges(patient)) {
       ledger.billed += charge.amountIqd;
       const cost = dueOf(charge);
@@ -256,11 +292,23 @@ export function ledgerFor(
         ledger.supplierDue += Math.max(0, cost - paid);
       }
     }
+
+    // A cancelled test owes the lab nothing, but anything already sent out for
+    // it is real money that has to be chased, so it is counted separately
+    // instead of vanishing with the line.
+    for (const charge of patient.charges) {
+      if (charge.status !== "cancelled") continue;
+      const paid = paidFor(charge.id, entries);
+      ledger.settled += paid;
+      ledger.strandedCost += paid;
+    }
   }
 
-  ledger.patientDue = ledger.billed - ledger.collected;
-  ledger.profit = ledger.collected - ledger.labCost;
-  ledger.billedProfit = ledger.billed - ledger.labCost;
+  // Cash actually still in hand: what was taken, less what was given back.
+  const held = ledger.collected - ledger.refunded;
+  ledger.patientDue = ledger.billed - held;
+  ledger.profit = held - ledger.labCost - ledger.strandedCost;
+  ledger.billedProfit = ledger.billed - ledger.labCost - ledger.strandedCost;
   return ledger;
 }
 
@@ -304,6 +352,16 @@ export function useSettlements() {
     publish(payments.filter((payment) => payment.id !== id));
   }, []);
 
+  /**
+   * Clears every payment filed against one test, for when the test itself is
+   * deleted outright. Only that test's payments go; nothing filed against any
+   * other line on the record is touched.
+   */
+  const dropCharge = useCallback((chargeId: string) => {
+    if (!payments.some((payment) => payment.chargeId === chargeId)) return;
+    publish(payments.filter((payment) => payment.chargeId !== chargeId));
+  }, []);
+
   /** Lays down opening settlements the first time the screen is opened. */
   const prime = useCallback((all: Patient[]) => {
     if (payments.length > 0) return;
@@ -311,7 +369,7 @@ export function useSettlements() {
     if (seeded.length > 0) publish(seeded);
   }, []);
 
-  return { payments: entries, record, remove, prime };
+  return { payments: entries, record, remove, dropCharge, prime };
 }
 
 /**

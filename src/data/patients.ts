@@ -44,6 +44,15 @@ export type PatientCharge = {
   /** Cancelled lines stay on the record but never reach a receipt or a total. */
   status: "active" | "cancelled";
   cancelledOn: string | null;
+  /**
+   * Why the test was dropped, and who signed for it. A cancellation moves
+   * money, so it is never accepted without a reason on the record.
+   */
+  cancelReason: string;
+  cancelledBy: string;
+  cancelledByAr: string;
+  cancelledPinRef: string;
+  cancelledAt: string | null;
 };
 
 export type PaymentMethod = "cash" | "card" | "transfer";
@@ -58,6 +67,29 @@ export type PatientPayment = {
   amountIqd: number;
   method: PaymentMethod;
   at: string;
+};
+
+/**
+ * Money given back, or kept on account, when a test is cancelled.
+ *
+ * `refund` is cash that physically left the till; `credit` is money the lab
+ * keeps against the patient's future work. Both are tied to the one test that
+ * was cancelled, so a refund can never quietly reach across to another line.
+ */
+export type RefundMode = "refund" | "credit";
+
+export type PatientRefund = {
+  id: string;
+  chargeId: string;
+  date: string;
+  amountIqd: number;
+  mode: RefundMode;
+  reason: string;
+  at: string;
+  byName: string;
+  byNameAr: string;
+  byRole: string;
+  pinRef: string;
 };
 
 export type Patient = {
@@ -80,12 +112,13 @@ export type Patient = {
   householdOf: string | null;
   charges: PatientCharge[];
   payments: PatientPayment[];
+  refunds: PatientRefund[];
   createdAt: string;
 };
 
 export type PatientDraft = Omit<
   Patient,
-  "id" | "charges" | "payments" | "createdAt"
+  "id" | "charges" | "payments" | "refunds" | "createdAt"
 >;
 
 export type ChargeDraft = {
@@ -113,6 +146,34 @@ export type VisitDraft = {
 export type VisitResult =
   | { ok: true; receiptNo: string | null }
   | { ok: false; conflict: PatientPayment };
+
+/** Who signed for the action, carried through to the audit line. */
+export type Operator = {
+  name: string;
+  nameAr: string;
+  role: string;
+  pinRef: string;
+};
+
+/**
+ * A cancellation always carries a reason. `mode` decides what happens to money
+ * already collected: hand it back, keep it on account, or leave it alone when
+ * the patient had not paid for this test yet.
+ */
+export type CancelDraft = {
+  reason: string;
+  mode: RefundMode | "none";
+  amountIqd: number;
+  by: Operator;
+};
+
+export type CancelResult =
+  | { ok: true; refund: PatientRefund | null }
+  | {
+      ok: false;
+      reason: "missing" | "gone" | "no-reason" | "over-cap";
+      cap?: number;
+    };
 
 export const EMPTY_DRAFT: PatientDraft = {
   given: { ar: "", en: "" },
@@ -201,8 +262,61 @@ export function paidTotal(patient: Patient): number {
   return patient.payments.reduce((sum, payment) => sum + payment.amountIqd, 0);
 }
 
+/** Cash handed back to the patient. Credit kept on account is not cash. */
+export function refundedTotal(patient: Patient): number {
+  return (patient.refunds ?? [])
+    .filter((refund) => refund.mode === "refund")
+    .reduce((sum, refund) => sum + refund.amountIqd, 0);
+}
+
+/** Money the lab kept against this patient's future work. */
+export function creditTotal(patient: Patient): number {
+  return (patient.refunds ?? [])
+    .filter((refund) => refund.mode === "credit")
+    .reduce((sum, refund) => sum + refund.amountIqd, 0);
+}
+
+/** What the lab is still holding: collected less anything handed back. */
+export function netCollected(patient: Patient): number {
+  return paidTotal(patient) - refundedTotal(patient);
+}
+
+/**
+ * Positive means the patient still owes; negative means the lab is holding
+ * money for them, which is what a credit looks like once its test is gone.
+ */
 export function balanceOf(patient: Patient): number {
-  return chargesTotal(patient) - paidTotal(patient);
+  return chargesTotal(patient) - netCollected(patient);
+}
+
+/** Already given back or credited against this one test. */
+export function settledOnCharge(patient: Patient, chargeId: string): number {
+  return (patient.refunds ?? [])
+    .filter((refund) => refund.chargeId === chargeId)
+    .reduce((sum, refund) => sum + refund.amountIqd, 0);
+}
+
+export function refundsForCharge(
+  patient: Patient,
+  chargeId: string,
+): PatientRefund[] {
+  return (patient.refunds ?? []).filter(
+    (refund) => refund.chargeId === chargeId,
+  );
+}
+
+/**
+ * The most that may be given back when this test is cancelled. Two limits
+ * apply at once and the tighter one wins: never more than the cash still held
+ * from this patient, and never more than this one test was charged at, less
+ * whatever was already returned against it. Between them, a cancellation can
+ * neither hand back money that was never taken nor reach across to a test the
+ * patient is keeping.
+ */
+export function refundCapFor(patient: Patient, charge: PatientCharge): number {
+  const cashHeld = netCollected(patient);
+  const lineLeft = charge.amountIqd - settledOnCharge(patient, charge.id);
+  return Math.max(0, Math.min(cashHeld, lineLeft));
 }
 
 /**
@@ -394,6 +508,11 @@ function buildCharge(
     addedOn,
     status: "active",
     cancelledOn: null,
+    cancelReason: "",
+    cancelledBy: "",
+    cancelledByAr: "",
+    cancelledPinRef: "",
+    cancelledAt: null,
   };
 }
 
@@ -587,6 +706,7 @@ export function seedPatients(): Patient[] {
       id,
       charges,
       payments,
+      refunds: [],
       createdAt: `${visitDate}T09:15:00`,
     });
   }
@@ -641,9 +761,15 @@ function read(): Patient[] | null {
           ...charge,
           status: charge.status ?? "active",
           cancelledOn: charge.cancelledOn ?? null,
+          cancelReason: charge.cancelReason ?? "",
+          cancelledBy: charge.cancelledBy ?? "",
+          cancelledByAr: charge.cancelledByAr ?? "",
+          cancelledPinRef: charge.cancelledPinRef ?? "",
+          cancelledAt: charge.cancelledAt ?? null,
         }),
       ),
       payments: patient.payments ?? [],
+      refunds: patient.refunds ?? [],
     }));
   } catch {
     return null;
@@ -670,6 +796,7 @@ export function usePatients() {
         id: nextPatientId(draft.visitDate, patients),
         charges: [],
         payments: [],
+        refunds: [],
         createdAt: new Date().toISOString(),
       };
       setPatients((prev) => [patient, ...prev]);
@@ -703,18 +830,93 @@ export function usePatients() {
   /**
    * A cancelled test keeps its line on the record for audit but leaves every
    * total and can never be printed on a receipt again.
+   *
+   * The refund, if any, is capped here rather than in the form: the amount is
+   * clamped to what this one test can still give back, so no screen can hand
+   * out more cash than was taken or borrow against a test being kept.
    */
-  const cancelCharge = useCallback((id: string, chargeId: string) => {
-    const today = toDateKey(new Date());
+  const cancelCharge = useCallback(
+    (id: string, chargeId: string, draft: CancelDraft): CancelResult => {
+      const patient = patients.find((entry) => entry.id === id);
+      const charge = patient?.charges.find((entry) => entry.id === chargeId);
+      if (!patient || !charge) return { ok: false, reason: "missing" };
+      if (charge.status === "cancelled") return { ok: false, reason: "gone" };
+      if (!draft.reason.trim()) return { ok: false, reason: "no-reason" };
+
+      const cap = refundCapFor(patient, charge);
+      const asked = Math.max(0, Math.round(draft.amountIqd));
+      if (draft.mode !== "none" && asked > cap) {
+        return { ok: false, reason: "over-cap", cap };
+      }
+
+      const now = new Date();
+      const today = toDateKey(now);
+      const at = now.toISOString();
+      const given = draft.mode === "none" ? 0 : asked;
+
+      const refund: PatientRefund | null =
+        given > 0 && draft.mode !== "none"
+          ? {
+              id: `RF-${chargeId}-${patient.refunds.length + 1}`,
+              chargeId,
+              date: today,
+              amountIqd: given,
+              mode: draft.mode,
+              reason: draft.reason.trim(),
+              at,
+              byName: draft.by.name,
+              byNameAr: draft.by.nameAr,
+              byRole: draft.by.role,
+              pinRef: draft.by.pinRef,
+            }
+          : null;
+
+      setPatients((prev) =>
+        prev.map((entry) =>
+          entry.id === id
+            ? {
+                ...entry,
+                charges: entry.charges.map((line) =>
+                  line.id === chargeId
+                    ? {
+                        ...line,
+                        status: "cancelled" as const,
+                        cancelledOn: today,
+                        cancelReason: draft.reason.trim(),
+                        cancelledBy: draft.by.name,
+                        cancelledByAr: draft.by.nameAr,
+                        cancelledPinRef: draft.by.pinRef,
+                        cancelledAt: at,
+                      }
+                    : line,
+                ),
+                refunds: refund ? [...entry.refunds, refund] : entry.refunds,
+              }
+            : entry,
+        ),
+      );
+
+      return { ok: true, refund };
+    },
+    [patients],
+  );
+
+  /**
+   * Deletes a test outright, taking its refunds with it. Everything owed on
+   * account of this line disappears, and no other test on the record is
+   * touched — the caller clears its supplier payments and its result to match.
+   */
+  const removeCharge = useCallback((id: string, chargeId: string) => {
     setPatients((prev) =>
       prev.map((patient) =>
         patient.id === id
           ? {
               ...patient,
-              charges: patient.charges.map((charge) =>
-                charge.id === chargeId
-                  ? { ...charge, status: "cancelled", cancelledOn: today }
-                  : charge,
+              charges: patient.charges.filter(
+                (charge) => charge.id !== chargeId,
+              ),
+              refunds: patient.refunds.filter(
+                (refund) => refund.chargeId !== chargeId,
               ),
             }
           : patient,
@@ -780,5 +982,13 @@ export function usePatients() {
     [patients],
   );
 
-  return { patients, create, update, remove, cancelCharge, addVisit };
+  return {
+    patients,
+    create,
+    update,
+    remove,
+    cancelCharge,
+    removeCharge,
+    addVisit,
+  };
 }

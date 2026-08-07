@@ -31,7 +31,7 @@ export function ConfirmDialog({
   return (
     <Modal open={open} onClose={onClose} title={title}>
       {detail && (
-        <p className="border-line bg-paper-deep mb-5 rounded-[3px] border px-4 py-3 text-[15px]">
+        <p className="border-line bg-paper-deep mb-5 rounded-[3px] border px-4 py-3 text-[15px] whitespace-pre-line">
           {detail}
         </p>
       )}

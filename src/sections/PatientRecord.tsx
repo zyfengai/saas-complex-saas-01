@@ -12,8 +12,11 @@ import {
   ageFrom,
   balanceOf,
   chargesTotal,
+  creditTotal,
   fullName,
   paidTotal,
+  refundedTotal,
+  refundsForCharge,
   type BiName,
   type Patient,
   type PatientPayment,
@@ -68,6 +71,7 @@ export function PatientRecord({
   onAddVisit,
   onAddMember,
   onCancelCharge,
+  onDeleteCharge,
   onReceipt,
 }: {
   patient: Patient;
@@ -82,12 +86,15 @@ export function PatientRecord({
   onAddVisit: () => void;
   onAddMember: () => void;
   onCancelCharge: (chargeId: string) => void;
+  onDeleteCharge: (chargeId: string) => void;
   onReceipt: (payment: PatientPayment) => void;
 }) {
   const { t, lang, num, date, time } = useI18n();
 
   const charges = chargesTotal(patient);
   const paid = paidTotal(patient);
+  const refunded = refundedTotal(patient);
+  const credit = creditTotal(patient);
   const balance = balanceOf(patient);
   const age = ageFrom(patient.dob);
 
@@ -266,12 +273,18 @@ export function PatientRecord({
                     >
                       {t.patients.price}
                     </th>
-                    {canBook && <th scope="col" className="w-8 pb-2.5" />}
+                    {canBook && (
+                      <th
+                        scope="col"
+                        className={canManage ? "w-16 pb-2.5" : "w-8 pb-2.5"}
+                      />
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {patient.charges.map((charge) => {
                     const dead = charge.status === "cancelled";
+                    const backs = refundsForCharge(patient, charge.id);
                     return (
                       <tr
                         key={charge.id}
@@ -296,6 +309,50 @@ export function PatientRecord({
                               : t.visit.kindReferral}
                             {charge.duo && ` · ${t.settlements.duoZero}`}
                           </span>
+                          {dead && (
+                            <span className="border-clay-soft text-ink-soft mt-1.5 block border-s-2 ps-2.5 text-[12.5px]">
+                              <span className="block">
+                                {t.patients.cancelReason}:{" "}
+                                {charge.cancelReason || "—"}
+                              </span>
+                              <span className="text-ink-faint block">
+                                {charge.cancelledOn
+                                  ? date(charge.cancelledOn)
+                                  : ""}
+                                {charge.cancelledBy &&
+                                  ` · ${t.patients.cancelledBy} ${
+                                    lang === "ar"
+                                      ? charge.cancelledByAr ||
+                                        charge.cancelledBy
+                                      : charge.cancelledBy
+                                  }`}
+                                {charge.cancelledPinRef &&
+                                  ` · PIN ••••·${charge.cancelledPinRef}`}
+                              </span>
+                              {backs.length === 0 ? (
+                                <span className="text-ink-faint block">
+                                  {t.patients.cancelNoRefund}
+                                </span>
+                              ) : (
+                                backs.map((back) => (
+                                  <span
+                                    key={back.id}
+                                    className={[
+                                      "block tabular-nums",
+                                      back.mode === "refund"
+                                        ? "text-clay"
+                                        : "text-moss",
+                                    ].join(" ")}
+                                  >
+                                    {back.mode === "refund"
+                                      ? t.patients.refundedOn
+                                      : t.patients.creditedOn}
+                                    : {formatAmount(back.amountIqd, "IQD")}
+                                  </span>
+                                ))
+                              )}
+                            </span>
+                          )}
                         </td>
                         <td className="tnum text-ink-soft py-2.5 pe-4 text-[14px] whitespace-nowrap">
                           {dead ? (
@@ -336,20 +393,35 @@ export function PatientRecord({
                           )}
                         </td>
                         {canBook && (
-                          <td className="py-2.5 ps-2 text-end align-middle">
-                            {!dead && (
-                              <button
-                                type="button"
-                                onClick={() => onCancelCharge(charge.id)}
-                                title={t.charge.cancel}
-                                aria-label={`${t.charge.cancel} — ${
-                                  lang === "ar" ? charge.nameAr : charge.name
-                                }`}
-                                className="text-ink-faint hover:text-clay hover:bg-clay-wash rounded-none p-1 transition-colors duration-150"
-                              >
-                                <IconClose width={15} height={15} />
-                              </button>
-                            )}
+                          <td className="py-2.5 ps-2 align-middle">
+                            <div className="flex items-center justify-end gap-0.5">
+                              {!dead && (
+                                <button
+                                  type="button"
+                                  onClick={() => onCancelCharge(charge.id)}
+                                  title={t.charge.cancel}
+                                  aria-label={`${t.charge.cancel} — ${
+                                    lang === "ar" ? charge.nameAr : charge.name
+                                  }`}
+                                  className="text-ink-faint hover:text-clay hover:bg-clay-wash rounded-none p-1 transition-colors duration-150"
+                                >
+                                  <IconClose width={15} height={15} />
+                                </button>
+                              )}
+                              {canManage && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteCharge(charge.id)}
+                                  title={t.charge.delete}
+                                  aria-label={`${t.charge.delete} — ${
+                                    lang === "ar" ? charge.nameAr : charge.name
+                                  }`}
+                                  className="text-ink-faint hover:text-clay hover:bg-clay-wash rounded-none p-1 transition-colors duration-150"
+                                >
+                                  <IconTrash width={15} height={15} />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -449,18 +521,60 @@ export function PatientRecord({
                 {formatAmount(charges, "IQD")}
               </dd>
             </div>
-            <div className="border-line flex items-baseline justify-between border-b py-1.5 pb-4">
+            <div
+              className={[
+                "flex items-baseline justify-between py-1.5",
+                refunded === 0 && credit === 0
+                  ? "border-line border-b pb-4"
+                  : "",
+              ].join(" ")}
+            >
               <dt className="label-caps text-ink-soft">
                 {t.patients.totalPaid}
               </dt>
               <dd className="tnum text-[16px]">{formatAmount(paid, "IQD")}</dd>
             </div>
+            {refunded > 0 && (
+              <div
+                className={[
+                  "flex items-baseline justify-between py-1.5",
+                  credit === 0 ? "border-line border-b pb-4" : "",
+                ].join(" ")}
+              >
+                <dt className="label-caps text-ink-soft">
+                  {t.patients.totalRefunded}
+                </dt>
+                <dd className="tnum text-clay text-[16px]">
+                  −{formatAmount(refunded, "IQD")}
+                </dd>
+              </div>
+            )}
+            {credit > 0 && (
+              <div className="border-line flex items-baseline justify-between border-b py-1.5 pb-4">
+                <dt className="label-caps text-ink-soft">
+                  {t.patients.creditHeld}
+                  <span className="text-ink-faint block normal-case">
+                    {t.patients.creditNote}
+                  </span>
+                </dt>
+                <dd className="tnum text-moss text-[16px]">
+                  {formatAmount(credit, "IQD")}
+                </dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between pt-5">
               <dt className="label-caps text-ink font-semibold">
-                {t.patients.balance}
+                {balance < 0 ? t.cancelCharge.afterCredit : t.patients.balance}
               </dt>
-              <dd className="tnum font-display text-clay text-[28px] leading-none sm:text-[32px]">
-                {formatFigure(balance, "IQD")}
+              <dd
+                className={[
+                  "tnum font-display text-[28px] leading-none sm:text-[32px]",
+                  // Red is reserved for money the patient owes; an overpaid
+                  // record is credit in their favour and must not read as debt.
+                  balance < 0 ? "text-moss" : "text-clay",
+                ].join(" ")}
+              >
+                {formatFigure(Math.abs(balance), "IQD")}
                 <span className="ms-2 text-[15px] tracking-[0.1em]">IQD</span>
               </dd>
             </div>

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthContext";
+import { CancelChargeModal } from "@/components/CancelChargeModal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PatientFormModal } from "@/components/PatientFormModal";
 import { ReceiptModal } from "@/components/ReceiptModal";
@@ -8,9 +9,11 @@ import { Toast } from "@/components/Toast";
 import { VisitModal } from "@/components/VisitModal";
 import { useI18n } from "@/i18n";
 import { IconChevronDown, IconPlus, IconSearch } from "@/icons";
-import { formatFigure } from "@/lib/money";
+import { formatAmount, formatFigure } from "@/lib/money";
 import { PatientRecord } from "@/sections/PatientRecord";
 import { useReceiptConfig } from "@/data/receiptConfig";
+import { useResults } from "@/data/results";
+import { paidFor, useSettlements } from "@/data/settlements";
 import {
   balanceOf,
   fullName,
@@ -31,10 +34,20 @@ type Row = { patient: Patient; head: Patient | null };
 
 export function Patients() {
   const { t, lang, date, num } = useI18n();
-  const { can } = useAuth();
-  const { patients, create, update, remove, cancelCharge, addVisit } =
-    usePatients();
+  const { can, user, pinRef } = useAuth();
+  const {
+    patients,
+    create,
+    update,
+    remove,
+    cancelCharge,
+    removeCharge,
+    addVisit,
+  } = usePatients();
   const { config: receiptConfig } = useReceiptConfig();
+  const { payments: supplierPayments, dropCharge: dropSupplier } =
+    useSettlements();
+  const { resultFor, dropCharge: dropResult } = useResults();
 
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -45,6 +58,11 @@ export function Patients() {
   const [visitOpen, setVisitOpen] = useState(false);
   const [deleteFor, setDeleteFor] = useState<Patient | null>(null);
   const [cancelFor, setCancelFor] = useState<{
+    patientId: string;
+    chargeId: string;
+  } | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [dropFor, setDropFor] = useState<{
     patient: Patient;
     chargeId: string;
   } | null>(null);
@@ -107,6 +125,36 @@ export function Patients() {
   const receiptPatient = receiptFor
     ? (patients.find((entry) => entry.id === receiptFor.patient.id) ?? null)
     : null;
+
+  // The cancellation form quotes live figures, so it reads the record back out
+  // of the list rather than holding a copy taken when the row was opened.
+  const cancelPatient = cancelFor
+    ? (patients.find((entry) => entry.id === cancelFor.patientId) ?? null)
+    : null;
+  const cancelCharge_ =
+    cancelPatient && cancelFor
+      ? (cancelPatient.charges.find((line) => line.id === cancelFor.chargeId) ??
+        null)
+      : null;
+
+  // Deleting outright reaches beyond the patient record, so the confirmation
+  // spells out what else is about to go with it.
+  const dropDetail = (() => {
+    if (!dropFor) return undefined;
+    const charge = dropFor.patient.charges.find(
+      (line) => line.id === dropFor.chargeId,
+    );
+    if (!charge) return undefined;
+    const parts = [
+      `${charge.code} · ${lang === "ar" ? charge.nameAr : charge.name}`,
+    ];
+    const toLab = paidFor(dropFor.chargeId, supplierPayments);
+    if (toLab > 0) {
+      parts.push(`${t.charge.deleteSupplier}: ${formatAmount(toLab, "IQD")}`);
+    }
+    if (resultFor(dropFor.chargeId)) parts.push(t.charge.deleteResult);
+    return parts.join("\n");
+  })();
 
   const submitVisit = (visit: VisitDraft) => {
     const result = addVisit(visitFor?.id ?? "", visit);
@@ -305,8 +353,15 @@ export function Patients() {
                             setMemberOf(patient);
                             setFormOpen(true);
                           }}
-                          onCancelCharge={(chargeId) =>
-                            setCancelFor({ patient, chargeId })
+                          onCancelCharge={(chargeId) => {
+                            setCancelFor({
+                              patientId: patient.id,
+                              chargeId,
+                            });
+                            setCancelOpen(true);
+                          }}
+                          onDeleteCharge={(chargeId) =>
+                            setDropFor({ patient, chargeId })
                           }
                           onReceipt={(payment) => {
                             setReceiptFor({ patient, payment });
@@ -349,28 +404,62 @@ export function Patients() {
         onClose={() => setReceiptOpen(false)}
       />
 
-      <ConfirmDialog
-        open={Boolean(cancelFor)}
-        onClose={() => setCancelFor(null)}
-        onConfirm={() => {
-          if (!cancelFor) return;
-          cancelCharge(cancelFor.patient.id, cancelFor.chargeId);
-          showNotice(t.charge.done);
+      <CancelChargeModal
+        open={cancelOpen}
+        patient={cancelPatient}
+        charge={cancelCharge_}
+        onClose={() => {
+          setCancelOpen(false);
+          setCancelFor(null);
         }}
-        title={t.charge.cancelTitle}
-        body={t.charge.cancelBody}
-        detail={
-          cancelFor
-            ? (() => {
-                const charge = cancelFor.patient.charges.find(
-                  (entry) => entry.id === cancelFor.chargeId,
-                );
-                if (!charge) return undefined;
-                return `${charge.code} · ${lang === "ar" ? charge.nameAr : charge.name}`;
-              })()
-            : undefined
-        }
-        confirmLabel={t.charge.confirm}
+        onConfirm={(draft) => {
+          if (!cancelFor || !user) return;
+          const result = cancelCharge(cancelFor.patientId, cancelFor.chargeId, {
+            ...draft,
+            by: {
+              name: user.name,
+              nameAr: user.nameAr,
+              role: user.role,
+              pinRef: pinRef || "----",
+            },
+          });
+          if (!result.ok) {
+            showNotice(
+              result.reason === "no-reason"
+                ? t.cancelCharge.reasonRequired
+                : result.reason === "over-cap"
+                  ? t.cancelCharge.overCap
+                  : t.common.notAllowed,
+            );
+            return;
+          }
+          showNotice(
+            result.refund === null
+              ? t.cancelCharge.doneNone
+              : result.refund.mode === "refund"
+                ? `${t.cancelCharge.doneRefund} — ${formatAmount(result.refund.amountIqd, "IQD")}`
+                : `${t.cancelCharge.doneCredit} — ${formatAmount(result.refund.amountIqd, "IQD")}`,
+          );
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(dropFor)}
+        onClose={() => setDropFor(null)}
+        onConfirm={() => {
+          if (!dropFor) return;
+          // The money and the paperwork leave together: the line itself, any
+          // refund filed against it, whatever was paid to the performing lab
+          // and any result on the board. Every other test is untouched.
+          removeCharge(dropFor.patient.id, dropFor.chargeId);
+          dropSupplier(dropFor.chargeId);
+          dropResult(dropFor.chargeId);
+          showNotice(t.charge.deleted);
+        }}
+        title={t.charge.deleteTitle}
+        body={t.charge.deleteBody}
+        detail={dropDetail}
+        confirmLabel={t.charge.deleteConfirm}
         cancelLabel={t.charge.keep}
       />
 

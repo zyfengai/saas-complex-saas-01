@@ -172,6 +172,20 @@ export function Settlements() {
             value={formatAmount(ledger.supplierDue, "IQD")}
             tone="soft"
           />
+          {ledger.refunded > 0 && (
+            <Figure
+              label={s.refunded}
+              value={formatAmount(ledger.refunded, "IQD")}
+              tone="clay"
+            />
+          )}
+          {ledger.credit > 0 && (
+            <Figure
+              label={s.credit}
+              value={formatAmount(ledger.credit, "IQD")}
+              tone="moss"
+            />
+          )}
         </div>
 
         {seeProfit ? (
@@ -196,6 +210,14 @@ export function Settlements() {
               value={formatAmount(ledger.billedProfit, "IQD")}
               tone="soft"
             />
+            {ledger.strandedCost > 0 && (
+              <Figure
+                label={s.stranded}
+                value={formatAmount(ledger.strandedCost, "IQD")}
+                tone="clay"
+                note={s.strandedNote}
+              />
+            )}
           </div>
         ) : (
           <p className="border-line text-ink-faint mt-6 border-t pt-4 text-[13px]">
@@ -300,6 +322,7 @@ export function Settlements() {
                   const key = line.charge.id;
                   const open = openLine === key;
                   const settleable = isSettleable(line.charge);
+                  const dead = line.charge.status === "cancelled";
                   return (
                     <div
                       key={key}
@@ -320,7 +343,12 @@ export function Settlements() {
                         </span>
 
                         <span className="min-w-0">
-                          <span className="block truncate text-[15px]">
+                          <span
+                            className={[
+                              "block truncate text-[15px]",
+                              dead ? "text-ink-soft line-through" : "",
+                            ].join(" ")}
+                          >
                             {lang === "ar"
                               ? line.charge.nameAr
                               : line.charge.name}
@@ -329,6 +357,11 @@ export function Settlements() {
                             {line.charge.code}
                             {line.charge.duo && ` · ${s.duoZero}`}
                           </span>
+                          {dead && (
+                            <span className="text-clay block text-[12px]">
+                              {s.cancelledLine}
+                            </span>
+                          )}
                         </span>
 
                         <span className="hidden text-end text-[15px] tabular-nums sm:block">

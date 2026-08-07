@@ -362,6 +362,18 @@ export function useResults() {
     if (Object.keys(seeded).length > 0) publish(seeded);
   }, []);
 
+  /**
+   * Discards the record kept for one test, for when the test is deleted
+   * outright. Every other result on the board is left alone.
+   */
+  const dropCharge = useCallback((chargeId: string) => {
+    const map = snapshot();
+    if (!(chargeId in map)) return;
+    const next = { ...map };
+    delete next[chargeId];
+    publish(next);
+  }, []);
+
   return {
     results,
     resultFor,
@@ -371,6 +383,7 @@ export function useResults() {
     approve,
     deliver,
     recordNotice,
+    dropCharge,
     prime,
   };
 }
