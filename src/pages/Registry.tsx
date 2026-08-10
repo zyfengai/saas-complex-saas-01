@@ -5,15 +5,18 @@ import { useAuth } from "@/lib/auth"
 import {
   PATIENTS,
   balanceDue,
+  familyMembers,
   fullNameAr,
   fullNameEn,
   generateFileNo,
   type Patient,
+  type Payment,
 } from "@/data/patients"
 import { translateArabicName, transliterateArabic } from "@/lib/transliterate"
 import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconUsers, IconTestTube } from "@/icons"
 import { StampSeal } from "@/components/StampSeal"
 import { VisitPaymentModal } from "@/components/VisitPaymentModal"
+import { ReceiptModal } from "@/components/ReceiptModal"
 
 function currency(n: number) {
   return n.toLocaleString("en-US", { maximumFractionDigits: 0 })
@@ -32,10 +35,12 @@ export function Registry() {
   const [query, setQuery] = useState("")
   const [visitFilter, setVisitFilter] = useState("")
   const [expanded, setExpanded] = useState<string | null>("PMP2025051900007")
-  const [modalMode, setModalMode] = useState<"closed" | "add" | "edit">("closed")
+  const [modalMode, setModalMode] = useState<"closed" | "add" | "edit" | "addFamily">("closed")
   const [editTarget, setEditTarget] = useState<Patient | null>(null)
+  const [familyParent, setFamilyParent] = useState<Patient | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null)
   const [visitTarget, setVisitTarget] = useState<Patient | null>(null)
+  const [receiptTarget, setReceiptTarget] = useState<{ patient: Patient; payment: Payment } | null>(null)
 
   const canEdit = currentUser && ["super_admin", "sub_admin", "staff"].includes(currentUser.role)
 
@@ -66,24 +71,34 @@ export function Registry() {
       }
       return [patient, ...prev]
     })
-    setExpanded(patient.fileNo)
+    setExpanded(patient.parentFileNo ?? patient.fileNo)
     setModalMode("closed")
     setEditTarget(null)
+    setFamilyParent(null)
   }
 
   function deletePatient(fileNo: string) {
-    setPatients((prev) => prev.filter((p) => p.fileNo !== fileNo))
+    // Deleting a main patient also removes family members registered under them.
+    setPatients((prev) => prev.filter((p) => p.fileNo !== fileNo && p.parentFileNo !== fileNo))
     setDeleteTarget(null)
     setExpanded(null)
   }
 
   function openAdd() {
     setEditTarget(null)
+    setFamilyParent(null)
     setModalMode("add")
+  }
+
+  function openAddFamily(parent: Patient) {
+    setEditTarget(null)
+    setFamilyParent(parent)
+    setModalMode("addFamily")
   }
 
   function openEdit(p: Patient) {
     setEditTarget(p)
+    setFamilyParent(null)
     setModalMode("edit")
   }
 
@@ -165,7 +180,14 @@ export function Registry() {
                         {p.fileNo}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-ink">{fullNameEn(p)}</td>
+                    <td className="px-4 py-3.5 text-ink">
+                      {fullNameEn(p)}
+                      {p.parentFileNo && (
+                        <span className="ms-2 smallcaps rounded-sm border border-hairline-strong px-1.5 py-0.5 text-[10px] text-ink-faint">
+                          {t("memberOf")} {p.parentFileNo}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3.5 font-arabic text-ink" dir="rtl">
                       {fullNameAr(p)}
                     </td>
@@ -203,7 +225,14 @@ export function Registry() {
                             transition={{ duration: 0.25, ease: "easeOut" }}
                             className="overflow-hidden"
                           >
-                            <PatientDetail patient={p} canEdit={!!canEdit} onNewVisit={() => setVisitTarget(p)} />
+                            <PatientDetail
+                              patient={p}
+                              allPatients={patients}
+                              canEdit={!!canEdit}
+                              onNewVisit={() => setVisitTarget(p)}
+                              onReceipt={(payment) => setReceiptTarget({ patient: p, payment })}
+                              onAddFamily={() => openAddFamily(p)}
+                            />
                           </motion.div>
                         </td>
                       </tr>
@@ -256,7 +285,14 @@ export function Registry() {
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden border-t border-hairline"
                   >
-                    <PatientDetail patient={p} canEdit={!!canEdit} onNewVisit={() => setVisitTarget(p)} />
+                    <PatientDetail
+                      patient={p}
+                      allPatients={patients}
+                      canEdit={!!canEdit}
+                      onNewVisit={() => setVisitTarget(p)}
+                      onReceipt={(payment) => setReceiptTarget({ patient: p, payment })}
+                      onAddFamily={() => openAddFamily(p)}
+                    />
                     {canEdit && (
                       <div className="flex gap-2 border-t border-hairline px-4 py-3">
                         <button
@@ -284,10 +320,12 @@ export function Registry() {
       {modalMode !== "closed" && (
         <PatientFormModal
           patient={modalMode === "edit" ? editTarget : null}
+          parent={modalMode === "addFamily" ? familyParent : null}
           existing={patients}
           onClose={() => {
             setModalMode("closed")
             setEditTarget(null)
+            setFamilyParent(null)
           }}
           onSubmit={upsertPatient}
         />
@@ -310,23 +348,53 @@ export function Registry() {
           onSaved={(updated) => {
             upsertPatient(updated)
             setVisitTarget(null)
+            // Offer the receipt right away for the payment just recorded.
+            const newPayment = updated.payments[updated.payments.length - 1]
+            if (newPayment) setReceiptTarget({ patient: updated, payment: newPayment })
           }}
+        />
+      )}
+
+      {receiptTarget && (
+        <ReceiptModal
+          patient={receiptTarget.patient}
+          payment={receiptTarget.payment}
+          allPatients={patients}
+          onClose={() => setReceiptTarget(null)}
         />
       )}
     </div>
   )
 }
 
-function PatientDetail({ patient: p, canEdit, onNewVisit }: { patient: Patient; canEdit: boolean; onNewVisit: () => void }) {
+interface PatientDetailProps {
+  patient: Patient
+  allPatients: Patient[]
+  canEdit: boolean
+  onNewVisit: () => void
+  onReceipt: (payment: Payment) => void
+  onAddFamily: () => void
+}
+
+function PatientDetail({ patient: p, allPatients, canEdit, onNewVisit, onReceipt, onAddFamily }: PatientDetailProps) {
   const { t } = useI18n()
   const balance = balanceDue(p)
   const paid = p.payments.reduce((s, x) => s + x.amount, 0)
+  const family = p.parentFileNo ? [] : familyMembers(allPatients, p.fileNo)
+  const parent = p.parentFileNo ? allPatients.find((x) => x.fileNo === p.parentFileNo) : null
+
   return (
     <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[132px_1fr]">
       <div className="flex justify-center text-registrar/70 lg:justify-start">
         <StampSeal />
       </div>
       <div className="flex flex-col gap-6">
+        {parent && (
+          <p className="rounded-sm border border-hairline bg-paper px-3 py-2 text-xs text-ink-soft">
+            {t("memberOf")}: <span className="font-medium text-ink">{fullNameEn(parent)}</span>{" "}
+            <span className="font-mono text-ink-faint">({parent.fileNo})</span>
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
           <Field label={t("dob")} value={p.dob} />
           <Field label={t("gender")} value={p.gender} />
@@ -341,6 +409,50 @@ function PatientDetail({ patient: p, canEdit, onNewVisit }: { patient: Patient; 
           <Field label={t("allergies")} value={p.allergies} />
           <Field label={t("notes")} value={p.notes} />
         </div>
+
+        {!p.parentFileNo && (
+          <>
+            <div className="h-px bg-hairline" />
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="smallcaps text-ink-faint">{t("familyMembers")}</span>
+                {canEdit && (
+                  <button
+                    onClick={onAddFamily}
+                    className="ledger-btn flex items-center gap-1.5 rounded-sm border border-hairline-strong px-2.5 py-1.5 text-xs text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                  >
+                    <IconPlus width={13} height={13} />
+                    {t("addFamilyMember")}
+                  </button>
+                )}
+              </div>
+              {family.length === 0 ? (
+                <p className="text-xs text-ink-faint">{t("noFamily")}</p>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {family.map((m) => {
+                    const mBal = balanceDue(m)
+                    return (
+                      <div key={m.fileNo} className="flex flex-wrap items-center gap-3 rounded-sm border border-hairline bg-paper px-3 py-2">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-registrar/10 font-display text-xs text-registrar-deep">
+                          {m.firstNameEn.trim()[0] ?? "?"}
+                        </span>
+                        <span className="text-sm text-ink">{fullNameEn(m)}</span>
+                        <span className="font-arabic text-xs text-ink-soft" dir="rtl">
+                          {fullNameAr(m)}
+                        </span>
+                        <span className="font-mono text-[11px] text-ink-faint">{m.fileNo}</span>
+                        <span className={`ms-auto text-sm font-medium tabular-nums ${mBal > 0 ? "text-registrar" : "text-ink-soft"}`}>
+                          {currency(mBal)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="h-px bg-hairline" />
 
@@ -362,19 +474,20 @@ function PatientDetail({ patient: p, canEdit, onNewVisit }: { patient: Patient; 
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] border-collapse text-sm">
+            <table className="w-full min-w-[480px] border-collapse text-sm">
               <thead>
                 <tr className="smallcaps text-ink-faint">
                   <th className="py-1.5 text-start font-medium">{t("colDate")}</th>
                   <th className="py-1.5 text-start font-medium">{t("colReceiptNo")}</th>
                   <th className="py-1.5 text-start font-medium">{t("colMethod")}</th>
                   <th className="py-1.5 text-end font-medium">{t("colAmount")}</th>
+                  <th className="py-1.5 text-end font-medium" aria-label="receipt" />
                 </tr>
               </thead>
               <tbody>
                 {p.payments.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-2 text-ink-faint">
+                    <td colSpan={5} className="py-2 text-ink-faint">
                       —
                     </td>
                   </tr>
@@ -385,6 +498,15 @@ function PatientDetail({ patient: p, canEdit, onNewVisit }: { patient: Patient; 
                       <td className="py-2 font-mono text-xs text-ink-soft">{pay.receiptNo}</td>
                       <td className="py-2 text-ink-soft">{pay.method}</td>
                       <td className="py-2 text-end tabular-nums text-ink">{currency(pay.amount)}</td>
+                      <td className="py-2 text-end">
+                        <button
+                          onClick={() => onReceipt(pay)}
+                          className="ledger-btn inline-flex items-center gap-1.5 rounded-sm border border-hairline-strong px-2.5 py-1 text-xs text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                        >
+                          <IconFile width={12} height={12} />
+                          {t("printReceipt")}
+                        </button>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -472,30 +594,32 @@ function Field({ label, value }: { label: string; value: string }) {
 
 interface PatientFormProps {
   patient: Patient | null
+  /** When set, the form registers a family member under this main patient. */
+  parent?: Patient | null
   existing: Patient[]
   onClose: () => void
   onSubmit: (p: Patient) => void
 }
 
-function PatientFormModal({ patient, existing, onClose, onSubmit }: PatientFormProps) {
+function PatientFormModal({ patient, parent, existing, onClose, onSubmit }: PatientFormProps) {
   const { t, dir } = useI18n()
   const isEdit = !!patient
 
   const [firstNameAr, setFirstNameAr] = useState(patient?.firstNameAr ?? "")
-  const [lastNameAr, setLastNameAr] = useState(patient?.lastNameAr ?? "")
+  const [lastNameAr, setLastNameAr] = useState(patient?.lastNameAr ?? parent?.lastNameAr ?? "")
   const [firstNameEn, setFirstNameEn] = useState(patient?.firstNameEn ?? "")
-  const [lastNameEn, setLastNameEn] = useState(patient?.lastNameEn ?? "")
+  const [lastNameEn, setLastNameEn] = useState(patient?.lastNameEn ?? parent?.lastNameEn ?? "")
   const [motherName, setMotherName] = useState(patient?.motherName ?? "")
   const [spouseName, setSpouseName] = useState(patient?.spouseName ?? "")
   const [dob, setDob] = useState(patient?.dob ?? "")
   const [visitDate, setVisitDate] = useState(
     patient?.visitDate ? new Date(patient.visitDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
   )
-  const [referredBy, setReferredBy] = useState(patient?.referredBy ?? "")
+  const [referredBy, setReferredBy] = useState(patient?.referredBy ?? parent?.referredBy ?? "")
   const [gender, setGender] = useState<"Male" | "Female">(patient?.gender ?? "Male")
-  const [mobile, setMobile] = useState(patient?.mobile ?? "")
+  const [mobile, setMobile] = useState(patient?.mobile ?? parent?.mobile ?? "")
   const [totalCharged, setTotalCharged] = useState(String(patient?.totalCharged ?? 0))
-  const [enEdited, setEnEdited] = useState(isEdit)
+  const [enEdited, setEnEdited] = useState(isEdit || !!parent)
 
   // Auto-translate Arabic names into English as the staff type.
   useEffect(() => {
@@ -527,6 +651,7 @@ function PatientFormModal({ patient, existing, onClose, onSubmit }: PatientFormP
     const fileNo = isEdit ? patient.fileNo : generateFileNo(visitDate, existing)
     const next: Patient = {
       fileNo,
+      parentFileNo: patient?.parentFileNo ?? parent?.fileNo,
       firstNameAr: firstNameAr.trim(),
       lastNameAr: lastNameAr.trim(),
       firstNameEn: firstNameEn.trim(),
@@ -539,7 +664,7 @@ function PatientFormModal({ patient, existing, onClose, onSubmit }: PatientFormP
       gender,
       mobile: mobile.trim() || "-",
       email: patient?.email ?? "-",
-      address: patient?.address ?? "-",
+      address: patient?.address ?? parent?.address ?? "-",
       bloodGroup: patient?.bloodGroup ?? "-",
       nationalId: patient?.nationalId ?? "-",
       occupation: patient?.occupation ?? "-",
@@ -563,9 +688,15 @@ function PatientFormModal({ patient, existing, onClose, onSubmit }: PatientFormP
         dir={dir}
       >
         <h2 className="font-display text-xl text-ink">
-          {isEdit ? t("editPatient") : t("registerNewPatient")}
+          {isEdit ? t("editPatient") : parent ? t("addFamilyMember") : t("registerNewPatient")}
         </h2>
-        {!isEdit && <p className="mt-1 text-xs text-ink-faint">{t("autoFileno")}</p>}
+        {parent && (
+          <p className="mt-1 text-xs text-ink-soft">
+            {t("memberOf")}: <span className="font-medium">{fullNameEn(parent)}</span>{" "}
+            <span className="font-mono text-ink-faint">({parent.fileNo})</span>
+          </p>
+        )}
+        {!isEdit && !parent && <p className="mt-1 text-xs text-ink-faint">{t("autoFileno")}</p>}
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">

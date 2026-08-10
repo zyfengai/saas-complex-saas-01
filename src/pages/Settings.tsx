@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from "react"
 import { useAuth, USERS } from "@/lib/auth"
 import { useI18n } from "@/lib/i18n"
-import { IconSettings, IconLock } from "@/icons"
+import { IconSettings, IconLock, IconFile } from "@/icons"
+import {
+  loadReceiptConfig,
+  saveReceiptConfig,
+  type ReceiptConfig,
+  type ReceiptLanguage,
+} from "@/data/receipt"
 
 const roleKey = {
   super_admin: "role_super_admin",
@@ -45,7 +51,85 @@ export function Settings() {
         <SystemPasswordCard changeSystemPassword={changeSystemPassword} />
         <UserPinCard changeUserPin={changeUserPin} />
       </div>
+
+      <ReceiptConfigCard />
     </div>
+  )
+}
+
+function ReceiptConfigCard() {
+  const { t } = useI18n()
+  const [cfg, setCfg] = useState<ReceiptConfig>(loadReceiptConfig())
+  const [saved, setSaved] = useState(false)
+
+  function update<K extends keyof ReceiptConfig>(key: K, value: ReceiptConfig[K]) {
+    setCfg((prev) => ({ ...prev, [key]: value }))
+    setSaved(false)
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    saveReceiptConfig(cfg)
+    setSaved(true)
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-sm border border-hairline bg-card p-5">
+      <div className="flex items-center gap-2">
+        <IconFile width={16} height={16} className="text-registrar" />
+        <h3 className="smallcaps text-ink-soft">{t("receiptSettings")}</h3>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-faint">{t("receiptClinicEn")}</span>
+          <input value={cfg.clinicNameEn} onChange={(e) => update("clinicNameEn", e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-faint">{t("receiptClinicAr")}</span>
+          <input value={cfg.clinicNameAr} onChange={(e) => update("clinicNameAr", e.target.value)} dir="rtl" className="ledger-input rounded-sm px-3 py-2.5 text-sm font-arabic" />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-faint">{t("receiptAddressEn")}</span>
+          <input value={cfg.addressLineEn} onChange={(e) => update("addressLineEn", e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-faint">{t("receiptAddressAr")}</span>
+          <input value={cfg.addressLineAr} onChange={(e) => update("addressLineAr", e.target.value)} dir="rtl" className="ledger-input rounded-sm px-3 py-2.5 text-sm font-arabic" />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-faint">{t("receiptPhone")}</span>
+          <input value={cfg.phone} onChange={(e) => update("phone", e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-faint">{t("receiptDefaultLang")}</span>
+          <select value={cfg.language} onChange={(e) => update("language", e.target.value as ReceiptLanguage)} className="ledger-input rounded-sm px-3 py-2.5 text-sm">
+            <option value="both">{t("langBoth")}</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5 sm:col-span-2">
+          <span className="text-xs text-ink-faint">{t("receiptFooterEn")}</span>
+          <input value={cfg.footerNoteEn} onChange={(e) => update("footerNoteEn", e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+        </label>
+        <label className="flex flex-col gap-1.5 sm:col-span-2">
+          <span className="text-xs text-ink-faint">{t("receiptFooterAr")}</span>
+          <input value={cfg.footerNoteAr} onChange={(e) => update("footerNoteAr", e.target.value)} dir="rtl" className="ledger-input rounded-sm px-3 py-2.5 text-sm font-arabic" />
+        </label>
+        <label className="flex items-center gap-2 text-sm text-ink-soft">
+          <input type="checkbox" checked={cfg.showExpectedRelease} onChange={(e) => update("showExpectedRelease", e.target.checked)} className="accent-[#b3352b]" />
+          {t("receiptShowRelease")}
+        </label>
+        <label className="flex items-center gap-2 text-sm text-ink-soft">
+          <input type="checkbox" checked={cfg.includeFamilyByDefault} onChange={(e) => update("includeFamilyByDefault", e.target.checked)} className="accent-[#b3352b]" />
+          {t("receiptIncludeFamily")}
+        </label>
+      </div>
+      {saved && <p className="text-xs text-registrar-deep">{t("secSaved")}</p>}
+      <button type="submit" className="ledger-btn self-start rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep">
+        {t("secSave")}
+      </button>
+    </form>
   )
 }
 

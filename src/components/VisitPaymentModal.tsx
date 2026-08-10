@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react"
 import { motion } from "framer-motion"
 import { useI18n } from "@/lib/i18n"
 import { TEST_CATALOG, USD_TO_IQD, type CatalogTest } from "@/data/tests"
-import type { Patient, Payment, PatientVisit } from "@/data/patients"
+import type { Patient, Payment, PatientVisit, VisitTestItem } from "@/data/patients"
 import { IconSearch, IconPlus, IconTestTube, IconAlert } from "@/icons"
 
 const todayDisplay = () =>
@@ -26,6 +26,7 @@ function refPriceLabel(t: CatalogTest): string {
 interface SelectedTest {
   test: CatalogTest
   actualPrice: string
+  cancelled: boolean
 }
 
 interface VisitPaymentModalProps {
@@ -56,7 +57,7 @@ export function VisitPaymentModal({ patient, onClose, onSaved }: VisitPaymentMod
     )
   }, [query])
 
-  const totalActual = selected.reduce((sum, s) => sum + (Number(s.actualPrice) || 0), 0)
+  const totalActual = selected.reduce((sum, s) => sum + (s.cancelled ? 0 : Number(s.actualPrice) || 0), 0)
   const paid = paymentAmount === "" ? totalActual : Number(paymentAmount) || 0
   const remaining = Math.max(0, totalActual - paid)
 
@@ -64,13 +65,17 @@ export function VisitPaymentModal({ patient, onClose, onSaved }: VisitPaymentMod
     setSelected((prev) => {
       const exists = prev.find((s) => s.test.id === ct.id)
       if (exists) return prev.filter((s) => s.test.id !== ct.id)
-      return [...prev, { test: ct, actualPrice: String(ct.pmpPriceIqd) }]
+      return [...prev, { test: ct, actualPrice: String(ct.pmpPriceIqd), cancelled: false }]
     })
     setError(null)
   }
 
   function setActualPrice(id: string, value: string) {
     setSelected((prev) => prev.map((s) => (s.test.id === id ? { ...s, actualPrice: value } : s)))
+  }
+
+  function toggleCancelled(id: string) {
+    setSelected((prev) => prev.map((s) => (s.test.id === id ? { ...s, cancelled: !s.cancelled } : s)))
   }
 
   function handleSubmit(e: FormEvent) {
@@ -85,11 +90,19 @@ export function VisitPaymentModal({ patient, onClose, onSaved }: VisitPaymentMod
     }
 
     const date = todayDisplay()
+    const active = selected.filter((s) => !s.cancelled)
+    const items: VisitTestItem[] = selected.map((s) => ({
+      nameEn: s.test.nameEn,
+      nameAr: s.test.nameAr,
+      priceIqd: Number(s.actualPrice) || 0,
+      cancelled: s.cancelled || undefined,
+    }))
     const visit: PatientVisit = {
       date,
-      tests: selected.map((s) => s.test.nameEn).join(", "),
+      tests: active.map((s) => s.test.nameEn).join(", "),
       orderedBy: patient.referredBy,
       status: "Pending",
+      items,
     }
     const payment: Payment = { date, receiptNo: receiptNo.trim() || `RCP-${todayCompact()}`, amount: paid, method }
 
@@ -210,19 +223,39 @@ export function VisitPaymentModal({ patient, onClose, onSaved }: VisitPaymentMod
                 <div className="mt-5 flex flex-col gap-3">
                   <span className="smallcaps text-ink-faint">{t("selectedTests")}</span>
                   {selected.map((s) => (
-                    <div key={s.test.id} className="flex flex-wrap items-center gap-3 rounded-sm border border-hairline bg-paper px-3 py-2.5">
-                      <IconTestTube width={15} height={15} className="shrink-0 text-registrar" />
-                      <span className="min-w-0 flex-1 truncate text-sm text-ink">{s.test.nameEn}</span>
+                    <div
+                      key={s.test.id}
+                      className={`flex flex-wrap items-center gap-3 rounded-sm border px-3 py-2.5 ${
+                        s.cancelled ? "border-hairline bg-paper-deep/40 opacity-70" : "border-hairline bg-paper"
+                      }`}
+                    >
+                      <IconTestTube width={15} height={15} className={`shrink-0 ${s.cancelled ? "text-ink-faint" : "text-registrar"}`} />
+                      <span className={`min-w-0 flex-1 truncate text-sm ${s.cancelled ? "text-ink-faint line-through" : "text-ink"}`}>
+                        {s.test.nameEn}
+                        {s.cancelled && <span className="ms-2 smallcaps text-registrar">{t("cancelledTag")}</span>}
+                      </span>
                       <label className="flex items-center gap-2">
                         <span className="smallcaps text-ink-faint">{t("actualPrice")}</span>
                         <input
                           type="number"
                           min={0}
                           value={s.actualPrice}
+                          disabled={s.cancelled}
                           onChange={(e) => setActualPrice(s.test.id, e.target.value)}
-                          className="ledger-input w-28 rounded-sm px-2.5 py-1.5 text-sm tabular-nums"
+                          className="ledger-input w-28 rounded-sm px-2.5 py-1.5 text-sm tabular-nums disabled:opacity-50"
                         />
                       </label>
+                      <button
+                        type="button"
+                        onClick={() => toggleCancelled(s.test.id)}
+                        className={`ledger-btn rounded-sm border px-2.5 py-1.5 text-xs ${
+                          s.cancelled
+                            ? "border-registrar/40 text-registrar-deep"
+                            : "border-hairline-strong text-ink-faint hover:border-registrar/40 hover:text-registrar-deep"
+                        }`}
+                      >
+                        {t("markCancelled")}
+                      </button>
                     </div>
                   ))}
                 </div>

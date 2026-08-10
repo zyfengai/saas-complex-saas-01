@@ -1,8 +1,18 @@
+/** A single test line inside a visit. Cancelled items are kept on record
+ *  but must never appear on receipts or be charged. */
+export interface VisitTestItem {
+  nameEn: string
+  nameAr: string
+  priceIqd: number
+  cancelled?: boolean
+}
+
 export interface PatientVisit {
   date: string
   tests: string
   orderedBy: string
   status: "Completed" | "In Progress" | "Pending"
+  items?: VisitTestItem[]
 }
 
 export interface Payment {
@@ -15,6 +25,8 @@ export interface Payment {
 export interface Patient {
   /** Format: PMP + YYYYMMDD + running number, e.g. PMP2025051900007. No separators. */
   fileNo: string
+  /** When set, this record is a family member of the main patient with this file number. */
+  parentFileNo?: string
   firstNameAr: string
   lastNameAr: string
   firstNameEn: string
@@ -49,6 +61,17 @@ export function fullNameEn(p: Patient): string {
 
 export function fullNameAr(p: Patient): string {
   return [p.firstNameAr, p.lastNameAr].filter(Boolean).join(" ")
+}
+
+/** Direct family members registered under the given main patient. */
+export function familyMembers(all: Patient[], mainFileNo: string): Patient[] {
+  return all.filter((p) => p.parentFileNo === mainFileNo)
+}
+
+/** The main (head-of-family) patient for any patient record. */
+export function mainPatient(all: Patient[], p: Patient): Patient {
+  if (!p.parentFileNo) return p
+  return all.find((x) => x.fileNo === p.parentFileNo) ?? p
 }
 
 /** Generate the next patient file number: PMP + date (YYYYMMDD) + 5-digit unique number. */
@@ -91,7 +114,17 @@ export const PATIENTS: Patient[] = [
       { date: "May 19, 2025", receiptNo: "RCP-20250519-0031", amount: 25000, method: "Cash" },
     ],
     visits: [
-      { date: "May 19, 2025", tests: "CBC, HbA1c, Lipid Profile, TSH", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
+      {
+        date: "May 19, 2025",
+        tests: "CBC, HbA1c, Lipid Profile",
+        orderedBy: "Dr. Samer Al-Mutairi",
+        status: "Completed",
+        items: [
+          { nameEn: "Complete Blood Count (CBC)", nameAr: "صورة دم كاملة", priceIqd: 8000 },
+          { nameEn: "HbA1c", nameAr: "الهيموغلوبين السكري", priceIqd: 15000 },
+          { nameEn: "Lipid Profile", nameAr: "تحليل الدهون", priceIqd: 14000, cancelled: true },
+        ],
+      },
       { date: "Feb 11, 2025", tests: "Fasting Glucose", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
     ],
   },
@@ -193,6 +226,39 @@ export const PATIENTS: Patient[] = [
     payments: [{ date: "Apr 28, 2025", receiptNo: "RCP-20250428-0003", amount: 20000, method: "Cash" }],
     visits: [
       { date: "Apr 28, 2025", tests: "CBC, Liver Function", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
+    ],
+  },
+  {
+    fileNo: "PMP2025051900013",
+    parentFileNo: "PMP2025051900007",
+    firstNameEn: "Mariam",
+    lastNameEn: "Abdo",
+    firstNameAr: "مريم",
+    lastNameAr: "عبده",
+    motherName: "Salma Nader",
+    spouseName: "Omar Khaled Abdo",
+    dob: "Nov 21, 1986",
+    visitDate: "May 19, 2025",
+    referredBy: "Dr. Samer Al-Mutairi",
+    gender: "Female",
+    mobile: "+966 55 123 4567",
+    email: "-",
+    address: "Al Nahda Dist., Jeddah, KSA",
+    bloodGroup: "O-",
+    nationalId: "1099881122",
+    occupation: "Pharmacist",
+    allergies: "None recorded",
+    notes: "-",
+    totalCharged: 15000,
+    payments: [{ date: "May 19, 2025", receiptNo: "RCP-20250519-0032", amount: 15000, method: "Cash" }],
+    visits: [
+      {
+        date: "May 19, 2025",
+        tests: "HbA1c",
+        orderedBy: "Dr. Samer Al-Mutairi",
+        status: "Completed",
+        items: [{ nameEn: "HbA1c", nameAr: "الهيموغلوبين السكري", priceIqd: 15000 }],
+      },
     ],
   },
 ]
