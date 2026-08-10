@@ -11,11 +11,12 @@ import {
   type Patient,
 } from "@/data/patients"
 import { translateArabicName, transliterateArabic } from "@/lib/transliterate"
-import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconUsers } from "@/icons"
+import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconUsers, IconTestTube } from "@/icons"
 import { StampSeal } from "@/components/StampSeal"
+import { VisitPaymentModal } from "@/components/VisitPaymentModal"
 
 function currency(n: number) {
-  return n === 0 ? "0.00" : n.toFixed(2)
+  return n.toLocaleString("en-US", { maximumFractionDigits: 0 })
 }
 
 function toDisplayDate(iso: string): string {
@@ -34,6 +35,7 @@ export function Registry() {
   const [modalMode, setModalMode] = useState<"closed" | "add" | "edit">("closed")
   const [editTarget, setEditTarget] = useState<Patient | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null)
+  const [visitTarget, setVisitTarget] = useState<Patient | null>(null)
 
   const canEdit = currentUser && ["super_admin", "sub_admin", "staff"].includes(currentUser.role)
 
@@ -201,7 +203,7 @@ export function Registry() {
                             transition={{ duration: 0.25, ease: "easeOut" }}
                             className="overflow-hidden"
                           >
-                            <PatientDetail patient={p} />
+                            <PatientDetail patient={p} canEdit={!!canEdit} onNewVisit={() => setVisitTarget(p)} />
                           </motion.div>
                         </td>
                       </tr>
@@ -254,7 +256,7 @@ export function Registry() {
                     exit={{ height: 0, opacity: 0 }}
                     className="overflow-hidden border-t border-hairline"
                   >
-                    <PatientDetail patient={p} />
+                    <PatientDetail patient={p} canEdit={!!canEdit} onNewVisit={() => setVisitTarget(p)} />
                     {canEdit && (
                       <div className="flex gap-2 border-t border-hairline px-4 py-3">
                         <button
@@ -300,11 +302,22 @@ export function Registry() {
           />
         )}
       </AnimatePresence>
+
+      {visitTarget && (
+        <VisitPaymentModal
+          patient={visitTarget}
+          onClose={() => setVisitTarget(null)}
+          onSaved={(updated) => {
+            upsertPatient(updated)
+            setVisitTarget(null)
+          }}
+        />
+      )}
     </div>
   )
 }
 
-function PatientDetail({ patient: p }: { patient: Patient }) {
+function PatientDetail({ patient: p, canEdit, onNewVisit }: { patient: Patient; canEdit: boolean; onNewVisit: () => void }) {
   const { t } = useI18n()
   const balance = balanceDue(p)
   const paid = p.payments.reduce((s, x) => s + x.amount, 0)
@@ -424,7 +437,16 @@ function PatientDetail({ patient: p }: { patient: Patient }) {
               </tbody>
             </table>
           </div>
-          <div>
+          <div className="flex flex-wrap gap-3">
+            {canEdit && (
+              <button
+                onClick={onNewVisit}
+                className="ledger-btn flex items-center gap-2 rounded-sm bg-registrar px-3.5 py-2 text-sm font-medium text-card hover:bg-registrar-deep"
+              >
+                <IconTestTube width={15} height={15} />
+                {t("newVisitPayment")}
+              </button>
+            )}
             <button
               title="Planned for the next iteration"
               className="ledger-btn flex items-center gap-2 rounded-sm border border-registrar/40 px-3.5 py-2 text-sm text-registrar-deep hover:bg-registrar/5"

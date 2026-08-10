@@ -86,10 +86,9 @@ export const PATIENTS: Patient[] = [
     occupation: "Engineer",
     allergies: "Penicillin",
     notes: "Fasting required for lipid profile.",
-    totalCharged: 350,
+    totalCharged: 30000,
     payments: [
-      { date: "May 19, 2025", receiptNo: "RCP-20250519-0031", amount: 200, method: "Cash" },
-      { date: "May 19, 2025", receiptNo: "RCP-20250519-0034", amount: 65, method: "Card" },
+      { date: "May 19, 2025", receiptNo: "RCP-20250519-0031", amount: 25000, method: "Cash" },
     ],
     visits: [
       { date: "May 19, 2025", tests: "CBC, HbA1c, Lipid Profile, TSH", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
@@ -140,8 +139,8 @@ export const PATIENTS: Patient[] = [
     occupation: "Retired",
     allergies: "Sulfa drugs",
     notes: "Diabetic, monitor HbA1c quarterly.",
-    totalCharged: 480,
-    payments: [{ date: "May 15, 2025", receiptNo: "RCP-20250515-0018", amount: 240, method: "Card" }],
+    totalCharged: 48000,
+    payments: [{ date: "May 15, 2025", receiptNo: "RCP-20250515-0018", amount: 24000, method: "Card" }],
     visits: [
       { date: "May 15, 2025", tests: "HbA1c, Lipid Profile, Kidney Function", orderedBy: "Dr. Samer Al-Mutairi", status: "Pending" },
     ],
@@ -166,8 +165,8 @@ export const PATIENTS: Patient[] = [
     occupation: "Nurse",
     allergies: "Penicillin",
     notes: "-",
-    totalCharged: 120,
-    payments: [{ date: "May 02, 2025", receiptNo: "RCP-20250502-0007", amount: 120, method: "Cash" }],
+    totalCharged: 12000,
+    payments: [{ date: "May 02, 2025", receiptNo: "RCP-20250502-0007", amount: 12000, method: "Cash" }],
     visits: [{ date: "May 02, 2025", tests: "Thyroid Profile", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" }],
   },
   {
@@ -190,8 +189,8 @@ export const PATIENTS: Patient[] = [
     occupation: "Teacher",
     allergies: "None recorded",
     notes: "Prefers morning appointments.",
-    totalCharged: 320,
-    payments: [{ date: "Apr 28, 2025", receiptNo: "RCP-20250428-0003", amount: 200, method: "Cash" }],
+    totalCharged: 32000,
+    payments: [{ date: "Apr 28, 2025", receiptNo: "RCP-20250428-0003", amount: 20000, method: "Cash" }],
     visits: [
       { date: "Apr 28, 2025", tests: "CBC, Liver Function", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
     ],
