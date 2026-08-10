@@ -32,7 +32,7 @@ export const ROLE_MODULES: Record<Role, string[]> = {
   sub_admin: ["registry", "tests", "payments", "finance", "settings"],
   technician: ["tests", "results"],
   doctor: ["results", "registry"],
-  staff: ["registry", "payments"],
+  staff: ["registry", "payments", "finance"],
 }
 
 const CRED_KEY = "alshifa.credentials.v1"

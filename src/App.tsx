@@ -7,9 +7,10 @@ import { LockedGate } from "@/screens/LockedGate"
 import { Shell } from "@/layout/Shell"
 import { Registry } from "@/pages/Registry"
 import { Results } from "@/pages/Results"
+import { Suppliers } from "@/pages/Suppliers"
 import { Placeholder } from "@/pages/Placeholder"
 import { Settings } from "@/pages/Settings"
-import { IconTestTube, IconCard, IconChart } from "@/icons"
+import { IconTestTube, IconCard } from "@/icons"
 
 function Gate() {
   const { phase, currentUser } = useAuth()
@@ -59,11 +60,7 @@ function Gate() {
         <Route
           path="finance"
           element={
-            modules.includes("finance") ? (
-              <Placeholder titleKey="navFinance" icon={IconChart} />
-            ) : (
-              <Navigate to={`/${firstModule}`} replace />
-            )
+            modules.includes("finance") ? <Suppliers /> : <Navigate to={`/${firstModule}`} replace />
           }
         />
         <Route

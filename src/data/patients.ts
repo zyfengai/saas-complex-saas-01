@@ -1,3 +1,5 @@
+import type { TestType } from "./tests"
+
 /** A single test line inside a visit. Cancelled items are kept on record
  *  but must never appear on receipts or be charged. */
 export interface VisitTestItem {
@@ -5,6 +7,12 @@ export interface VisitTestItem {
   nameAr: string
   priceIqd: number
   cancelled?: boolean
+  /** Internal vs referral, snapshotted from the catalog at order time. */
+  type?: TestType
+  /** Referral lab / provider name, snapshotted at order time. */
+  provider?: string
+  /** Lab-to-lab cost in IQD owed to the referral lab (0 for internal tests). */
+  labPriceIqd?: number
 }
 
 export interface PatientVisit {
@@ -142,9 +150,9 @@ export const PATIENTS: Patient[] = [
         orderedBy: "Dr. Samer Al-Mutairi",
         status: "Completed",
         items: [
-          { nameEn: "Complete Blood Count (CBC)", nameAr: "صورة دم كاملة", priceIqd: 8000 },
-          { nameEn: "HbA1c", nameAr: "الهيموغلوبين السكري", priceIqd: 15000 },
-          { nameEn: "Lipid Profile", nameAr: "تحليل الدهون", priceIqd: 14000, cancelled: true },
+          { nameEn: "Complete Blood Count (CBC)", nameAr: "صورة دم كاملة", priceIqd: 8000, type: "internal", provider: "PMP In-house Lab", labPriceIqd: 0 },
+          { nameEn: "HbA1c", nameAr: "الهيموغلوبين السكري", priceIqd: 15000, type: "referral", provider: "Al-Razi Reference Lab", labPriceIqd: 12000 },
+          { nameEn: "Lipid Profile", nameAr: "تحليل الدهون", priceIqd: 14000, cancelled: true, type: "referral", provider: "Al-Razi Reference Lab", labPriceIqd: 10500 },
         ],
       },
       { date: "Feb 11, 2025", tests: "Fasting Glucose", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
@@ -279,7 +287,7 @@ export const PATIENTS: Patient[] = [
         tests: "HbA1c",
         orderedBy: "Dr. Samer Al-Mutairi",
         status: "Completed",
-        items: [{ nameEn: "HbA1c", nameAr: "الهيموغلوبين السكري", priceIqd: 15000 }],
+        items: [{ nameEn: "HbA1c", nameAr: "الهيموغلوبين السكري", priceIqd: 15000, type: "referral", provider: "Al-Razi Reference Lab", labPriceIqd: 12000 }],
       },
     ],
   },

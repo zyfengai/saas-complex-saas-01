@@ -91,11 +91,16 @@ export function VisitPaymentModal({ patient, onClose, onSaved }: VisitPaymentMod
 
     const date = todayDisplay()
     const active = selected.filter((s) => !s.cancelled)
+    // Snapshot the catalog's supplier info onto each item so settlement keeps
+    // working even if the catalog price or lab changes later.
     const items: VisitTestItem[] = selected.map((s) => ({
       nameEn: s.test.nameEn,
       nameAr: s.test.nameAr,
       priceIqd: Number(s.actualPrice) || 0,
       cancelled: s.cancelled || undefined,
+      type: s.test.type,
+      provider: s.test.provider,
+      labPriceIqd: s.test.labPriceIqd,
     }))
     const visit: PatientVisit = {
       date,
@@ -193,7 +198,20 @@ export function VisitPaymentModal({ patient, onClose, onSaved }: VisitPaymentMod
                               </span>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 text-ink-soft">{ct.provider}</td>
+                          <td className="px-3 py-2.5 text-ink-soft">
+                            <div className="flex flex-col gap-0.5">
+                              <span>{ct.provider}</span>
+                              <span
+                                className={`smallcaps w-fit rounded-sm border px-1.5 py-px text-[10px] ${
+                                  ct.type === "internal"
+                                    ? "border-hairline-strong text-ink-faint"
+                                    : "border-registrar/40 text-registrar-deep"
+                                }`}
+                              >
+                                {t(ct.type === "internal" ? "testTypeInternal" : "testTypeReferral")}
+                              </span>
+                            </div>
+                          </td>
                           <td className="px-3 py-2.5 text-ink-soft">{refPriceLabel(ct)}</td>
                           <td className="px-3 py-2.5 tabular-nums text-ink">{fmt(ct.pmpPriceIqd)}</td>
                           <td className="px-3 py-2.5 text-ink-soft">{ct.expectedRelease}</td>
