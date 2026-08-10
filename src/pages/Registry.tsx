@@ -1,21 +1,29 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type TKey } from "@/lib/i18n"
 import { useAuth } from "@/lib/auth"
 import {
+  applyCancellation,
   balanceDue,
+  cancellationRecords,
+  cashRefundedTotal,
+  creditBalance,
   familyMembers,
   fullNameAr,
   fullNameEn,
   generateFileNo,
   loadPatients,
+  refundableCash,
+  removeVisitItem,
   savePatients,
+  type CancellationRecord,
   type Patient,
   type Payment,
+  type RefundMode,
 } from "@/data/patients"
 import { appendResultForVisit, loadResults, saveResults } from "@/data/results"
 import { translateArabicName, transliterateArabic } from "@/lib/transliterate"
-import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconUsers, IconTestTube } from "@/icons"
+import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconChevronRight, IconUsers, IconTestTube, IconAlert } from "@/icons"
 import { StampSeal } from "@/components/StampSeal"
 import { VisitPaymentModal } from "@/components/VisitPaymentModal"
 import { ReceiptModal } from "@/components/ReceiptModal"
@@ -31,7 +39,7 @@ function toDisplayDate(iso: string): string {
 }
 
 export function Registry() {
-  const { t, dir } = useI18n()
+  const { t, dir, lang } = useI18n()
   const { currentUser } = useAuth()
   const [patients, setPatientsState] = useState<Patient[]>(() => loadPatients())
   const setPatients = (updater: (prev: Patient[]) => Patient[]) => {
@@ -238,6 +246,8 @@ export function Registry() {
                               patient={p}
                               allPatients={patients}
                               canEdit={!!canEdit}
+                              operatorName={currentUser ? (lang === "ar" ? currentUser.nameAr : currentUser.nameEn) : ""}
+                              onUpdate={upsertPatient}
                               onNewVisit={() => setVisitTarget(p)}
                               onReceipt={(payment) => setReceiptTarget({ patient: p, payment })}
                               onAddFamily={() => openAddFamily(p)}
@@ -298,6 +308,8 @@ export function Registry() {
                       patient={p}
                       allPatients={patients}
                       canEdit={!!canEdit}
+                      operatorName={currentUser ? (lang === "ar" ? currentUser.nameAr : currentUser.nameEn) : ""}
+                      onUpdate={upsertPatient}
                       onNewVisit={() => setVisitTarget(p)}
                       onReceipt={(payment) => setReceiptTarget({ patient: p, payment })}
                       onAddFamily={() => openAddFamily(p)}
@@ -389,17 +401,37 @@ interface PatientDetailProps {
   patient: Patient
   allPatients: Patient[]
   canEdit: boolean
+  operatorName: string
+  onUpdate: (next: Patient) => void
   onNewVisit: () => void
   onReceipt: (payment: Payment) => void
   onAddFamily: () => void
 }
 
-function PatientDetail({ patient: p, allPatients, canEdit, onNewVisit, onReceipt, onAddFamily }: PatientDetailProps) {
+const REFUND_MODE_KEY: Record<RefundMode, TKey> = {
+  full: "refundFull",
+  partial: "refundPartial",
+  credit: "refundCredit",
+}
+
+function PatientDetail({ patient: p, allPatients, canEdit, operatorName, onUpdate, onNewVisit, onReceipt, onAddFamily }: PatientDetailProps) {
   const { t } = useI18n()
   const balance = balanceDue(p)
   const paid = p.payments.reduce((s, x) => s + x.amount, 0)
+  const refunded = cashRefundedTotal(p)
+  const credit = creditBalance(p)
+  const refunds = cancellationRecords(p)
   const family = p.parentFileNo ? [] : familyMembers(allPatients, p.fileNo)
   const parent = p.parentFileNo ? allPatients.find((x) => x.fileNo === p.parentFileNo) : null
+  const [openVisit, setOpenVisit] = useState<number | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<{ visitIdx: number; itemIdx: number } | null>(null)
+  const [deleteTestTarget, setDeleteTestTarget] = useState<{ visitIdx: number; itemIdx: number } | null>(null)
+  const [cancelSaved, setCancelSaved] = useState(false)
+
+  function flashSaved() {
+    setCancelSaved(true)
+    window.setTimeout(() => setCancelSaved(false), 3000)
+  }
 
   return (
     <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[132px_1fr]">
@@ -485,6 +517,16 @@ function PatientDetail({ patient: p, allPatients, canEdit, onNewVisit, onReceipt
               <span className="text-ink-soft">
                 {t("amountPaid")}: <span className="font-medium tabular-nums text-ink">{currency(paid)}</span>
               </span>
+              {refunded > 0 && (
+                <span className="text-ink-soft">
+                  {t("refunded")}: <span className="font-medium tabular-nums text-ink">{currency(refunded)}</span>
+                </span>
+              )}
+              {credit > 0 && (
+                <span className="text-ink-soft">
+                  {t("creditBalance")}: <span className="font-medium tabular-nums text-ink">{currency(credit)}</span>
+                </span>
+              )}
               <span className="text-ink-soft">
                 {t("colBalance")}:{" "}
                 <span className={`font-medium tabular-nums ${balance > 0 ? "text-registrar" : "text-ink"}`}>{currency(balance)}</span>
@@ -533,6 +575,47 @@ function PatientDetail({ patient: p, allPatients, canEdit, onNewVisit, onReceipt
           </div>
         </div>
 
+        {cancelSaved && (
+          <p className="rounded-sm border border-emerald-700/30 bg-emerald-700/5 px-3 py-2 text-xs text-emerald-800" role="status">
+            {t("cancellationSaved")}
+          </p>
+        )}
+
+        {refunds.length > 0 && (
+          <>
+            <div className="h-px bg-hairline" />
+            <div className="flex flex-col gap-3">
+              <span className="smallcaps text-ink-faint">{t("refundsTitle")}</span>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] border-collapse text-sm">
+                  <thead>
+                    <tr className="smallcaps text-ink-faint">
+                      <th className="py-1.5 text-start font-medium">{t("colDate")}</th>
+                      <th className="py-1.5 text-start font-medium">{t("colTests")}</th>
+                      <th className="py-1.5 text-start font-medium">{t("colRefundMode")}</th>
+                      <th className="py-1.5 text-start font-medium">{t("colReason")}</th>
+                      <th className="py-1.5 text-start font-medium">{t("colOperator")}</th>
+                      <th className="py-1.5 text-end font-medium">{t("colAmount")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {refunds.map(({ item, record }, i) => (
+                      <tr key={i} className="border-t border-hairline">
+                        <td className="py-2 text-ink-soft">{record.date}</td>
+                        <td className="py-2 text-ink">{item.nameEn}</td>
+                        <td className="py-2 text-ink-soft">{t(REFUND_MODE_KEY[record.mode])}</td>
+                        <td className="py-2 text-ink-soft">{record.reason}</td>
+                        <td className="py-2 text-ink-soft">{record.by}</td>
+                        <td className="py-2 text-end tabular-nums text-ink">{currency(record.amountIqd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+
         <div className="h-px bg-hairline" />
 
         <div className="flex flex-col gap-3">
@@ -545,34 +628,112 @@ function PatientDetail({ patient: p, allPatients, canEdit, onNewVisit, onReceipt
                   <th className="py-1.5 text-start font-medium">{t("colTests")}</th>
                   <th className="py-1.5 text-start font-medium">{t("colOrderedBy")}</th>
                   <th className="py-1.5 text-end font-medium">{t("colResultStatus")}</th>
+                  <th className="py-1.5 font-medium" aria-label="items" />
                 </tr>
               </thead>
               <tbody>
                 {p.visits.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-2 text-ink-faint">
+                    <td colSpan={5} className="py-2 text-ink-faint">
                       —
                     </td>
                   </tr>
                 ) : (
-                  p.visits.map((v, i) => (
-                    <tr key={i} className="border-t border-hairline">
-                      <td className="py-2 text-ink-soft">{v.date}</td>
-                      <td className="py-2 text-ink">{v.tests}</td>
-                      <td className="py-2 text-ink-soft">{v.orderedBy}</td>
-                      <td className="py-2 text-end">
-                        <span
-                          className={`smallcaps rounded-sm border px-2 py-0.5 ${
-                            v.status === "Completed"
-                              ? "border-registrar/25 text-registrar-deep"
-                              : "border-hairline-strong text-ink-faint"
-                          }`}
-                        >
-                          {v.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  p.visits.map((v, i) => {
+                    const hasItems = (v.items?.length ?? 0) > 0
+                    const isOpen = openVisit === i
+                    return (
+                      <Fragment key={i}>
+                        <tr className="border-t border-hairline">
+                          <td className="py-2 text-ink-soft">{v.date}</td>
+                          <td className="py-2 text-ink">{v.tests || "—"}</td>
+                          <td className="py-2 text-ink-soft">{v.orderedBy}</td>
+                          <td className="py-2 text-end">
+                            <span
+                              className={`smallcaps rounded-sm border px-2 py-0.5 ${
+                                v.status === "Completed"
+                                  ? "border-registrar/25 text-registrar-deep"
+                                  : "border-hairline-strong text-ink-faint"
+                              }`}
+                            >
+                              {v.status}
+                            </span>
+                          </td>
+                          <td className="py-2 text-end">
+                            {hasItems && (
+                              <button
+                                onClick={() => setOpenVisit(isOpen ? null : i)}
+                                className="ledger-btn inline-flex items-center gap-1 rounded-sm border border-hairline-strong px-2 py-1 text-xs text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                                aria-expanded={isOpen}
+                              >
+                                <IconChevronRight width={12} height={12} className={`transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                                {t("manageTests")}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                        {isOpen && hasItems && (
+                          <tr className="border-t border-hairline bg-paper-deep/30">
+                            <td colSpan={5} className="px-3 py-3">
+                              <div className="flex flex-col gap-2">
+                                {v.items!.map((item, ii) => (
+                                  <div
+                                    key={ii}
+                                    className={`flex flex-wrap items-center gap-3 rounded-sm border px-3 py-2 ${
+                                      item.cancelled ? "border-hairline bg-paper-deep/40" : "border-hairline bg-card"
+                                    }`}
+                                  >
+                                    <div className="flex min-w-0 flex-1 flex-col">
+                                      <span className={`truncate text-sm ${item.cancelled ? "text-ink-faint line-through" : "text-ink"}`}>
+                                        {item.nameEn}
+                                      </span>
+                                      <span className="font-arabic text-xs text-ink-faint" dir="rtl">
+                                        {item.nameAr}
+                                      </span>
+                                      {item.cancellation && (
+                                        <span className="mt-0.5 text-xs text-ink-faint">
+                                          {t(REFUND_MODE_KEY[item.cancellation.mode])} · {currency(item.cancellation.amountIqd)} IQD ·{" "}
+                                          {item.cancellation.reason}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-sm tabular-nums text-ink-soft">{currency(item.priceIqd)}</span>
+                                    {item.cancelled ? (
+                                      <span className="smallcaps rounded-sm border border-registrar/40 px-2 py-0.5 text-registrar-deep">
+                                        {t("cancelledTag")}
+                                      </span>
+                                    ) : (
+                                      <span className="smallcaps rounded-sm border border-hairline-strong px-2 py-0.5 text-ink-faint">
+                                        {t("activeTag")}
+                                      </span>
+                                    )}
+                                    {canEdit && (
+                                      <span className="flex items-center gap-2">
+                                        {!item.cancelled && (
+                                          <button
+                                            onClick={() => setCancelTarget({ visitIdx: i, itemIdx: ii })}
+                                            className="ledger-btn rounded-sm border border-hairline-strong px-2.5 py-1 text-xs text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                                          >
+                                            {t("markCancelled")}
+                                          </button>
+                                        )}
+                                        <button
+                                          onClick={() => setDeleteTestTarget({ visitIdx: i, itemIdx: ii })}
+                                          className="ledger-btn rounded-sm border border-registrar/30 px-2.5 py-1 text-xs text-registrar-deep hover:bg-registrar/5"
+                                        >
+                                          {t("deleteTest")}
+                                        </button>
+                                      </span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    )
+                  })
                 )}
               </tbody>
             </table>
@@ -597,6 +758,36 @@ function PatientDetail({ patient: p, allPatients, canEdit, onNewVisit, onReceipt
           </div>
         </div>
       </div>
+
+      <AnimatePresence>
+        {cancelTarget && p.visits[cancelTarget.visitIdx]?.items?.[cancelTarget.itemIdx] && (
+          <CancelTestModal
+            patient={p}
+            visitIdx={cancelTarget.visitIdx}
+            itemIdx={cancelTarget.itemIdx}
+            operatorName={operatorName}
+            onClose={() => setCancelTarget(null)}
+            onSaved={(next) => {
+              onUpdate(next)
+              setCancelTarget(null)
+              flashSaved()
+            }}
+          />
+        )}
+        {deleteTestTarget && p.visits[deleteTestTarget.visitIdx]?.items?.[deleteTestTarget.itemIdx] && (
+          <DeleteTestModal
+            patient={p}
+            visitIdx={deleteTestTarget.visitIdx}
+            itemIdx={deleteTestTarget.itemIdx}
+            onClose={() => setDeleteTestTarget(null)}
+            onConfirm={() => {
+              onUpdate(removeVisitItem(p, deleteTestTarget.visitIdx, deleteTestTarget.itemIdx))
+              setDeleteTestTarget(null)
+              flashSaved()
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -606,6 +797,186 @@ function Field({ label, value }: { label: string; value: string }) {
     <div className="flex flex-col gap-0.5">
       <span className="smallcaps text-ink-faint">{label}</span>
       <span className="text-sm text-ink">{value}</span>
+    </div>
+  )
+}
+
+const todayDisplay = () =>
+  new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
+
+interface CancelTestModalProps {
+  patient: Patient
+  visitIdx: number
+  itemIdx: number
+  operatorName: string
+  onClose: () => void
+  onSaved: (next: Patient) => void
+}
+
+function CancelTestModal({ patient, visitIdx, itemIdx, operatorName, onClose, onSaved }: CancelTestModalProps) {
+  const { t, dir } = useI18n()
+  const item = patient.visits[visitIdx].items![itemIdx]
+  const cashCap = refundableCash(patient)
+  const [reason, setReason] = useState("")
+  const [mode, setMode] = useState<RefundMode>("full")
+  const [amount, setAmount] = useState(String(item.priceIqd))
+  const [error, setError] = useState<string | null>(null)
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!reason.trim()) {
+      setError(t("refundNeedReason"))
+      return
+    }
+    const value = Number(amount)
+    if (!Number.isFinite(value) || value < 0) {
+      setError(t("refundCapItem"))
+      return
+    }
+    // Only this cancelled item's own price is refundable.
+    if (value > item.priceIqd) {
+      setError(t("refundCapItem"))
+      return
+    }
+    // Cash refunds may never exceed what the patient actually paid.
+    if (mode !== "credit" && value > cashCap) {
+      setError(`${t("refundCapCash")} (${t("refunded")}: ≤ ${currency(cashCap)} IQD)`)
+      return
+    }
+    const record: CancellationRecord = {
+      date: todayDisplay(),
+      reason: reason.trim(),
+      mode,
+      amountIqd: value,
+      by: operatorName,
+    }
+    onSaved(applyCancellation(patient, visitIdx, itemIdx, record))
+  }
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 px-4" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 14 }}
+        onClick={(e) => e.stopPropagation()}
+        dir={dir}
+        className="w-full max-w-md rounded-sm border border-hairline bg-card"
+      >
+        <div className="border-b border-hairline px-6 py-4">
+          <h2 className="font-display text-xl text-ink">{t("markCancelled")}</h2>
+          <p className="mt-0.5 text-xs text-ink-faint">
+            {item.nameEn} · {currency(item.priceIqd)} IQD
+          </p>
+        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 px-6 py-5">
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("cancelReason")}</span>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              className="ledger-input rounded-sm px-3 py-2 text-sm"
+              autoFocus
+            />
+          </label>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("refundMode")}</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(["full", "partial", "credit"] as RefundMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setMode(m)
+                    if (m !== "partial") setAmount(String(item.priceIqd))
+                  }}
+                  className={`ledger-btn rounded-sm border px-2 py-2 text-xs ${
+                    mode === m
+                      ? "border-registrar bg-registrar text-card"
+                      : "border-hairline-strong text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                  }`}
+                >
+                  {t(REFUND_MODE_KEY[m])}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("refundAmount")}</span>
+            <input
+              type="number"
+              min={0}
+              max={item.priceIqd}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="ledger-input rounded-sm px-3 py-2 text-sm tabular-nums"
+            />
+            <span className="text-xs text-ink-faint">
+              {t("actualPrice")}: {currency(item.priceIqd)} · {t("refunded")} ≤ {currency(cashCap)} IQD
+            </span>
+          </label>
+
+          {error && (
+            <p className="rounded-sm border border-registrar/30 bg-registrar/5 px-3 py-2 text-xs text-registrar-deep" role="alert">
+              {error}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-3">
+            <button type="button" onClick={onClose} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
+              {t("cancel")}
+            </button>
+            <button type="submit" className="ledger-btn rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep">
+              {t("confirm")}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </div>
+  )
+}
+
+interface DeleteTestModalProps {
+  patient: Patient
+  visitIdx: number
+  itemIdx: number
+  onClose: () => void
+  onConfirm: () => void
+}
+
+function DeleteTestModal({ patient, visitIdx, itemIdx, onClose, onConfirm }: DeleteTestModalProps) {
+  const { t, dir } = useI18n()
+  const item = patient.visits[visitIdx].items![itemIdx]
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 px-4" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 14 }}
+        onClick={(e) => e.stopPropagation()}
+        dir={dir}
+        className="w-full max-w-sm rounded-sm border border-hairline bg-card p-6"
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-registrar/30 bg-registrar/5 text-registrar">
+            <IconAlert width={20} height={20} />
+          </span>
+          <h2 className="font-display text-lg text-ink">{t("deleteTest")}</h2>
+        </div>
+        <p className="mt-3 text-sm text-ink-soft">{item.nameEn}</p>
+        <p className="mt-2 text-xs text-ink-faint">{t("confirmDeleteTest")}</p>
+        <div className="mt-5 flex justify-end gap-3">
+          <button onClick={onClose} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
+            {t("cancel")}
+          </button>
+          <button onClick={onConfirm} className="ledger-btn rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep">
+            {t("confirm")}
+          </button>
+        </div>
+      </motion.div>
     </div>
   )
 }

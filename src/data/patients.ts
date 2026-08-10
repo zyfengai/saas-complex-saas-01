@@ -1,5 +1,18 @@
 import type { TestType } from "./tests"
 
+/** How the money for a cancelled test is handled. */
+export type RefundMode = "full" | "partial" | "credit"
+
+export interface CancellationRecord {
+  date: string
+  /** Required: why the test was cancelled. */
+  reason: string
+  mode: RefundMode
+  /** Cash returned to the patient (full/partial) or amount kept as credit. */
+  amountIqd: number
+  by: string
+}
+
 /** A single test line inside a visit. Cancelled items are kept on record
  *  but must never appear on receipts or be charged. */
 export interface VisitTestItem {
@@ -7,6 +20,8 @@ export interface VisitTestItem {
   nameAr: string
   priceIqd: number
   cancelled?: boolean
+  /** Present when the item was cancelled after the visit was saved. */
+  cancellation?: CancellationRecord
   /** Internal vs referral, snapshotted from the catalog at order time. */
   type?: TestType
   /** Referral lab / provider name, snapshotted at order time. */
@@ -58,9 +73,89 @@ export interface Patient {
   visits: PatientVisit[]
 }
 
+export function totalPaid(p: Patient): number {
+  return p.payments.reduce((sum, pay) => sum + pay.amount, 0)
+}
+
+/** Cash refunds handed back so far (credit-mode cancellations pay out nothing). */
+export function cashRefundedTotal(p: Patient): number {
+  let sum = 0
+  for (const v of p.visits) {
+    for (const item of v.items ?? []) {
+      if (item.cancellation && item.cancellation.mode !== "credit") sum += item.cancellation.amountIqd
+    }
+  }
+  return sum
+}
+
+/** All cancellation records across visits, newest visit first. */
+export function cancellationRecords(p: Patient): { item: VisitTestItem; visitDate: string; record: CancellationRecord }[] {
+  const out: { item: VisitTestItem; visitDate: string; record: CancellationRecord }[] = []
+  for (const v of p.visits) {
+    for (const item of v.items ?? []) {
+      if (item.cancellation) out.push({ item, visitDate: v.date, record: item.cancellation })
+    }
+  }
+  return out
+}
+
+/** Cash that can still be refunded: never more than was actually collected. */
+export function refundableCash(p: Patient): number {
+  return Math.max(0, totalPaid(p) - cashRefundedTotal(p))
+}
+
+export function netPaid(p: Patient): number {
+  return totalPaid(p) - cashRefundedTotal(p)
+}
+
 export function balanceDue(p: Patient): number {
-  const paid = p.payments.reduce((sum, pay) => sum + pay.amount, 0)
-  return Math.max(0, p.totalCharged - paid)
+  return Math.max(0, p.totalCharged - netPaid(p))
+}
+
+/** Money the lab owes the patient on account (overpayment kept as credit). */
+export function creditBalance(p: Patient): number {
+  return Math.max(0, netPaid(p) - p.totalCharged)
+}
+
+/**
+ * Cancel one visit item after the fact: records the reason and refund handling,
+ * removes the item's price from the patient's charges, and thereby drops it
+ * from receipts and supplier settlement. Returns a new patient object.
+ */
+export function applyCancellation(
+  p: Patient,
+  visitIdx: number,
+  itemIdx: number,
+  record: CancellationRecord,
+): Patient {
+  const visits = p.visits.map((v, vi) => {
+    if (vi !== visitIdx) return v
+    const items = (v.items ?? []).map((item, ii) =>
+      ii === itemIdx ? { ...item, cancelled: true, cancellation: record } : item,
+    )
+    return { ...v, items }
+  })
+  const item = p.visits[visitIdx]?.items?.[itemIdx]
+  const charged = item && !item.cancelled ? item.priceIqd : 0
+  return { ...p, visits, totalCharged: Math.max(0, p.totalCharged - charged) }
+}
+
+/**
+ * Delete one visit item entirely: its charge (if still active) comes off the
+ * patient's total and the line disappears from supplier settlement, leaving
+ * every other item untouched. Returns a new patient object.
+ */
+export function removeVisitItem(p: Patient, visitIdx: number, itemIdx: number): Patient {
+  const item = p.visits[visitIdx]?.items?.[itemIdx]
+  if (!item) return p
+  const visits = p.visits.map((v, vi) => {
+    if (vi !== visitIdx) return v
+    const items = (v.items ?? []).filter((_, ii) => ii !== itemIdx)
+    const active = items.filter((i) => !i.cancelled)
+    return { ...v, items, tests: active.map((i) => i.nameEn).join(", ") }
+  })
+  const charged = item.cancelled ? 0 : item.priceIqd
+  return { ...p, visits, totalCharged: Math.max(0, p.totalCharged - charged) }
 }
 
 export function fullNameEn(p: Patient): string {
