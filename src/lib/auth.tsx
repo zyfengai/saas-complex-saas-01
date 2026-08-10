@@ -28,11 +28,11 @@ export const USERS: LabUser[] = [
 ]
 
 export const ROLE_MODULES: Record<Role, string[]> = {
-  super_admin: ["registry", "tests", "results", "payments", "finance", "settings"],
-  sub_admin: ["registry", "tests", "payments", "finance", "settings"],
-  technician: ["tests", "results"],
+  super_admin: ["registry", "tests", "results", "payments", "finance", "labels", "settings"],
+  sub_admin: ["registry", "tests", "payments", "finance", "labels", "settings"],
+  technician: ["tests", "results", "labels"],
   doctor: ["results", "registry"],
-  staff: ["registry", "payments", "finance"],
+  staff: ["registry", "payments", "finance", "labels"],
 }
 
 const CRED_KEY = "alshifa.credentials.v1"

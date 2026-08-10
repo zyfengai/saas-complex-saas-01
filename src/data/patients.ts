@@ -45,6 +45,13 @@ export interface Payment {
   method: "Cash" | "Card" | "Insurance"
 }
 
+/** Soft-delete marker. Present only on patients moved to the recycle bin. */
+export interface DeletionStamp {
+  at: string
+  byUserId: string
+  byName: string
+}
+
 export interface Patient {
   /** Format: PMP + YYYYMMDD + running number, e.g. PMP2025051900007. No separators. */
   fileNo: string
@@ -71,6 +78,42 @@ export interface Patient {
   totalCharged: number
   payments: Payment[]
   visits: PatientVisit[]
+  /** Present once a normal ("soft") delete has moved this record to the recycle bin. */
+  deletion?: DeletionStamp
+}
+
+/** Patients visible in day-to-day registry, search, and reporting views. */
+export function activePatients(all: Patient[]): Patient[] {
+  return all.filter((p) => !p.deletion)
+}
+
+/** Recycle-bin contents: only Admin Ibrahim (super admin) may view these. */
+export function deletedPatients(all: Patient[]): Patient[] {
+  return all.filter((p) => !!p.deletion)
+}
+
+/**
+ * Normal ("soft") delete: moves the patient — and any family members registered
+ * under them — to the recycle bin instead of erasing data. Reversible via
+ * restorePatient. Only a permanent delete (super admin only) removes data for good.
+ */
+export function softDeletePatient(all: Patient[], fileNo: string, by: { id: string; name: string }): Patient[] {
+  const stamp: DeletionStamp = { at: new Date().toISOString(), byUserId: by.id, byName: by.name }
+  return all.map((p) => (p.fileNo === fileNo || p.parentFileNo === fileNo ? { ...p, deletion: stamp } : p))
+}
+
+export function restorePatient(all: Patient[], fileNo: string): Patient[] {
+  return all.map((p) => {
+    if (p.fileNo !== fileNo) return p
+    const next = { ...p }
+    delete next.deletion
+    return next
+  })
+}
+
+/** Irreversibly erases the record. Restricted to the super admin in the UI. */
+export function permanentlyDeletePatient(all: Patient[], fileNo: string): Patient[] {
+  return all.filter((p) => p.fileNo !== fileNo)
 }
 
 export function totalPaid(p: Patient): number {

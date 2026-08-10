@@ -13,6 +13,7 @@ import {
   IconClipboard,
   IconCard,
   IconChart,
+  IconPrinter,
   IconSettings,
 } from "@/icons"
 
@@ -30,6 +31,7 @@ const MODULES: { key: string; path: string; label: TKey; icon: typeof IconUsers 
   { key: "results", path: "/results", label: "navResults", icon: IconClipboard },
   { key: "payments", path: "/payments", label: "navPayments", icon: IconCard },
   { key: "finance", path: "/finance", label: "navFinance", icon: IconChart },
+  { key: "labels", path: "/labels", label: "navLabels", icon: IconPrinter },
   { key: "settings", path: "/settings", label: "navSettings", icon: IconSettings },
 ]
 

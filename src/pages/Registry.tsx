@@ -3,27 +3,45 @@ import { AnimatePresence, motion } from "framer-motion"
 import { useI18n, type TKey } from "@/lib/i18n"
 import { useAuth } from "@/lib/auth"
 import {
+  activePatients,
   applyCancellation,
   balanceDue,
   cancellationRecords,
   cashRefundedTotal,
   creditBalance,
+  deletedPatients,
   familyMembers,
   fullNameAr,
   fullNameEn,
   generateFileNo,
   loadPatients,
+  permanentlyDeletePatient,
   refundableCash,
   removeVisitItem,
+  restorePatient,
   savePatients,
+  softDeletePatient,
   type CancellationRecord,
   type Patient,
   type Payment,
   type RefundMode,
 } from "@/data/patients"
 import { appendResultForVisit, loadResults, saveResults } from "@/data/results"
+import { logDeletion } from "@/data/deletionLog"
 import { translateArabicName, transliterateArabic } from "@/lib/transliterate"
-import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconChevronRight, IconUsers, IconTestTube, IconAlert } from "@/icons"
+import {
+  IconSearch,
+  IconCalendar,
+  IconPlus,
+  IconFile,
+  IconChevronDown,
+  IconChevronRight,
+  IconUsers,
+  IconTestTube,
+  IconAlert,
+  IconTrash,
+  IconRestore,
+} from "@/icons"
 import { StampSeal } from "@/components/StampSeal"
 import { VisitPaymentModal } from "@/components/VisitPaymentModal"
 import { ReceiptModal } from "@/components/ReceiptModal"
@@ -58,11 +76,15 @@ export function Registry() {
   const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null)
   const [visitTarget, setVisitTarget] = useState<Patient | null>(null)
   const [receiptTarget, setReceiptTarget] = useState<{ patient: Patient; payment: Payment } | null>(null)
+  const [showRecycleBin, setShowRecycleBin] = useState(false)
 
   const canEdit = currentUser && ["super_admin", "sub_admin", "staff"].includes(currentUser.role)
+  const isSuperAdmin = currentUser?.role === "super_admin"
+  const active = useMemo(() => activePatients(patients), [patients])
+  const trashed = useMemo(() => deletedPatients(patients), [patients])
 
   const filtered = useMemo(() => {
-    const list = patients.filter((p) => {
+    const list = active.filter((p) => {
       const q = query.trim().toLowerCase()
       const matchesQuery =
         !q ||
@@ -76,7 +98,7 @@ export function Registry() {
     })
     // Newest visit date first
     return list.sort((a, b) => new Date(b.visitDate).getTime() - new Date(a.visitDate).getTime())
-  }, [patients, query, visitFilter])
+  }, [active, query, visitFilter])
 
   function upsertPatient(patient: Patient) {
     setPatients((prev) => {
@@ -95,10 +117,30 @@ export function Registry() {
   }
 
   function deletePatient(fileNo: string) {
-    // Deleting a main patient also removes family members registered under them.
-    setPatients((prev) => prev.filter((p) => p.fileNo !== fileNo && p.parentFileNo !== fileNo))
+    // Normal delete is a soft delete: the record moves to the recycle bin
+    // instead of being erased, and the action is written to the audit trail.
+    const target = patients.find((p) => p.fileNo === fileNo)
+    if (currentUser && target) {
+      const byName = lang === "ar" ? currentUser.nameAr : currentUser.nameEn
+      setPatients((prev) => softDeletePatient(prev, fileNo, { id: currentUser.id, name: byName }))
+      logDeletion({
+        byUserId: currentUser.id,
+        byName,
+        objectType: "patient",
+        objectId: fileNo,
+        objectLabel: `${fullNameEn(target)} (${fileNo})`,
+      })
+    }
     setDeleteTarget(null)
     setExpanded(null)
+  }
+
+  function restoreFromBin(fileNo: string) {
+    setPatients((prev) => restorePatient(prev, fileNo))
+  }
+
+  function purgePermanently(fileNo: string) {
+    setPatients((prev) => permanentlyDeletePatient(prev, fileNo))
   }
 
   function openAdd() {
@@ -144,7 +186,7 @@ export function Registry() {
             className={`ledger-input appearance-none rounded-sm py-2.5 pe-8 text-sm ${dir === "rtl" ? "pe-9 ps-3" : "ps-9 pe-3"}`}
           >
             <option value="">{t("filterVisitDate")}</option>
-            {[...new Set(patients.map((p) => p.visitDate))]
+            {[...new Set(active.map((p) => p.visitDate))]
               .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
               .map((d) => (
                 <option key={d} value={d}>
@@ -153,6 +195,16 @@ export function Registry() {
               ))}
           </select>
         </div>
+        {isSuperAdmin && (
+          <button
+            onClick={() => setShowRecycleBin(true)}
+            className="ledger-btn flex items-center justify-center gap-2 rounded-sm border border-hairline-strong px-3.5 py-2.5 text-sm text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+          >
+            <IconTrash width={15} height={15} />
+            {t("deletedFiles")}
+            {trashed.length > 0 && <span className="smallcaps rounded-full bg-registrar/10 px-1.5 text-registrar-deep">{trashed.length}</span>}
+          </button>
+        )}
         <button
           onClick={openAdd}
           className="ledger-btn flex items-center justify-center gap-2 rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep"
@@ -244,9 +296,10 @@ export function Registry() {
                           >
                             <PatientDetail
                               patient={p}
-                              allPatients={patients}
+                              allPatients={active}
                               canEdit={!!canEdit}
                               operatorName={currentUser ? (lang === "ar" ? currentUser.nameAr : currentUser.nameEn) : ""}
+                              operatorId={currentUser?.id ?? ""}
                               onUpdate={upsertPatient}
                               onNewVisit={() => setVisitTarget(p)}
                               onReceipt={(payment) => setReceiptTarget({ patient: p, payment })}
@@ -306,9 +359,10 @@ export function Registry() {
                   >
                     <PatientDetail
                       patient={p}
-                      allPatients={patients}
+                      allPatients={active}
                       canEdit={!!canEdit}
                       operatorName={currentUser ? (lang === "ar" ? currentUser.nameAr : currentUser.nameEn) : ""}
+                      operatorId={currentUser?.id ?? ""}
                       onUpdate={upsertPatient}
                       onNewVisit={() => setVisitTarget(p)}
                       onReceipt={(payment) => setReceiptTarget({ patient: p, payment })}
@@ -362,6 +416,17 @@ export function Registry() {
         )}
       </AnimatePresence>
 
+      <AnimatePresence>
+        {showRecycleBin && isSuperAdmin && (
+          <RecycleBinModal
+            patients={trashed}
+            onClose={() => setShowRecycleBin(false)}
+            onRestore={restoreFromBin}
+            onPurge={purgePermanently}
+          />
+        )}
+      </AnimatePresence>
+
       {visitTarget && (
         <VisitPaymentModal
           patient={visitTarget}
@@ -389,7 +454,7 @@ export function Registry() {
         <ReceiptModal
           patient={receiptTarget.patient}
           payment={receiptTarget.payment}
-          allPatients={patients}
+          allPatients={active}
           onClose={() => setReceiptTarget(null)}
         />
       )}
@@ -402,6 +467,7 @@ interface PatientDetailProps {
   allPatients: Patient[]
   canEdit: boolean
   operatorName: string
+  operatorId: string
   onUpdate: (next: Patient) => void
   onNewVisit: () => void
   onReceipt: (payment: Payment) => void
@@ -414,7 +480,7 @@ const REFUND_MODE_KEY: Record<RefundMode, TKey> = {
   credit: "refundCredit",
 }
 
-function PatientDetail({ patient: p, allPatients, canEdit, operatorName, onUpdate, onNewVisit, onReceipt, onAddFamily }: PatientDetailProps) {
+function PatientDetail({ patient: p, allPatients, canEdit, operatorName, operatorId, onUpdate, onNewVisit, onReceipt, onAddFamily }: PatientDetailProps) {
   const { t } = useI18n()
   const balance = balanceDue(p)
   const paid = p.payments.reduce((s, x) => s + x.amount, 0)
@@ -781,6 +847,14 @@ function PatientDetail({ patient: p, allPatients, canEdit, operatorName, onUpdat
             itemIdx={deleteTestTarget.itemIdx}
             onClose={() => setDeleteTestTarget(null)}
             onConfirm={() => {
+              const item = p.visits[deleteTestTarget.visitIdx].items![deleteTestTarget.itemIdx]
+              logDeletion({
+                byUserId: operatorId,
+                byName: operatorName,
+                objectType: "visitTestItem",
+                objectId: `${p.fileNo}|${p.visits[deleteTestTarget.visitIdx].date}|${item.nameEn}`,
+                objectLabel: `${item.nameEn} — ${fullNameEn(p)} (${p.fileNo})`,
+              })
               onUpdate(removeVisitItem(p, deleteTestTarget.visitIdx, deleteTestTarget.itemIdx))
               setDeleteTestTarget(null)
               flashSaved()
@@ -1226,7 +1300,7 @@ function ConfirmDeleteModal({
             <p className="text-xs text-ink-faint">{fullNameEn(patient)}</p>
           </div>
         </div>
-        <p className="mt-4 text-sm text-ink-soft">{t("confirmDelete")}</p>
+        <p className="mt-4 text-sm text-ink-soft">{t("confirmDeleteToBin")}</p>
         <div className="mt-6 flex justify-end gap-3">
           <button onClick={onCancel} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
             {t("cancel")}
@@ -1236,6 +1310,111 @@ function ConfirmDeleteModal({
           </button>
         </div>
       </motion.div>
+    </div>
+  )
+}
+
+interface RecycleBinModalProps {
+  patients: Patient[]
+  onClose: () => void
+  onRestore: (fileNo: string) => void
+  onPurge: (fileNo: string) => void
+}
+
+/** Deleted patient files: viewable and permanently purgeable by the super admin only. */
+function RecycleBinModal({ patients, onClose, onRestore, onPurge }: RecycleBinModalProps) {
+  const { t, dir } = useI18n()
+  const [purgeTarget, setPurgeTarget] = useState<Patient | null>(null)
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 px-4" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.97 }}
+        onClick={(e) => e.stopPropagation()}
+        dir={dir}
+        className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-sm border border-hairline bg-card"
+      >
+        <div className="flex items-center gap-3 border-b border-hairline px-6 py-4">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-registrar/30 bg-registrar/5 text-registrar">
+            <IconTrash width={18} height={18} />
+          </span>
+          <h2 className="font-display text-xl text-ink">{t("deletedFiles")}</h2>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-4">
+          {patients.length === 0 ? (
+            <p className="py-10 text-center text-sm text-ink-faint">{t("deletedFilesEmpty")}</p>
+          ) : (
+            <div className="flex flex-col divide-y divide-hairline">
+              {patients.map((p) => (
+                <div key={p.fileNo} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="flex flex-col">
+                    <span className="text-sm text-ink">{fullNameEn(p)}</span>
+                    <span className="font-mono text-xs text-ink-faint">{p.fileNo}</span>
+                    <span className="mt-0.5 text-xs text-ink-faint">
+                      {t("deletedBy")}: {p.deletion?.byName} · {p.deletion?.at ? new Date(p.deletion.at).toLocaleString() : ""}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => onRestore(p.fileNo)}
+                      className="ledger-btn flex items-center gap-1.5 rounded-sm border border-hairline-strong px-2.5 py-1.5 text-xs text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                    >
+                      <IconRestore width={13} height={13} />
+                      {t("restorePatient")}
+                    </button>
+                    <button
+                      onClick={() => setPurgeTarget(p)}
+                      className="ledger-btn rounded-sm border border-registrar/30 px-2.5 py-1.5 text-xs text-registrar-deep hover:bg-registrar/5"
+                    >
+                      {t("permanentDelete")}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end border-t border-hairline px-6 py-4">
+          <button onClick={onClose} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
+            {t("cancel")}
+          </button>
+        </div>
+      </motion.div>
+
+      {purgeTarget && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 px-4" onClick={() => setPurgeTarget(null)}>
+          <div onClick={(e) => e.stopPropagation()} dir={dir} className="w-full max-w-sm rounded-sm border border-hairline bg-card p-6">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-registrar/30 bg-registrar/5 text-registrar">
+                <IconAlert width={18} height={18} />
+              </span>
+              <h3 className="font-display text-lg text-ink">{t("permanentDelete")}</h3>
+            </div>
+            <p className="mt-4 text-sm text-ink-soft">{t("confirmPermanentDelete")}</p>
+            <p className="mt-1 text-xs text-ink-faint">
+              {fullNameEn(purgeTarget)} · {purgeTarget.fileNo}
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button onClick={() => setPurgeTarget(null)} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
+                {t("cancel")}
+              </button>
+              <button
+                onClick={() => {
+                  onPurge(purgeTarget.fileNo)
+                  setPurgeTarget(null)
+                }}
+                className="ledger-btn rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep"
+              >
+                {t("permanentDelete")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

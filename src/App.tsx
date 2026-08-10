@@ -8,6 +8,7 @@ import { Shell } from "@/layout/Shell"
 import { Registry } from "@/pages/Registry"
 import { Results } from "@/pages/Results"
 import { Finance } from "@/pages/Finance"
+import { Labels } from "@/pages/Labels"
 import { Placeholder } from "@/pages/Placeholder"
 import { Settings } from "@/pages/Settings"
 import { IconTestTube, IconCard } from "@/icons"
@@ -62,6 +63,10 @@ function Gate() {
           element={
             modules.includes("finance") ? <Finance /> : <Navigate to={`/${firstModule}`} replace />
           }
+        />
+        <Route
+          path="labels"
+          element={modules.includes("labels") ? <Labels /> : <Navigate to={`/${firstModule}`} replace />}
         />
         <Route
           path="settings"

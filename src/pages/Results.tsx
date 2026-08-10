@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import { useI18n, type TKey } from "@/lib/i18n"
 import { useAuth, type Role } from "@/lib/auth"
 import {
+  activePatients,
   balanceDue,
   fullNameAr,
   fullNameEn,
@@ -18,6 +19,7 @@ import {
   type LabResult,
   type ResultStatus,
 } from "@/data/results"
+import { logDeletion } from "@/data/deletionLog"
 import {
   downloadStoredFile,
   loadTemplates,
@@ -48,7 +50,7 @@ function currency(n: number) {
 export function Results() {
   const { t, lang, dir } = useI18n()
   const { currentUser } = useAuth()
-  const patients = useMemo<Patient[]>(() => loadPatients(), [])
+  const patients = useMemo<Patient[]>(() => activePatients(loadPatients()), [])
   const [results, setResults] = useState<LabResult[]>(() => loadResults(patients))
   const [query, setQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<ResultStatus | "">("")
@@ -89,7 +91,7 @@ export function Results() {
 
   return (
     <div className="flex flex-col gap-6">
-      <TemplateManager operatorName={operator.name} canManage={CAN_MANAGE_TEMPLATES.includes(currentUser.role)} />
+      <TemplateManager operatorName={operator.name} operatorId={operator.id} canManage={CAN_MANAGE_TEMPLATES.includes(currentUser.role)} />
 
       {/* Toolbar */}
       <div className="flex flex-col gap-3 rounded-sm border border-hairline bg-card p-4 sm:flex-row sm:items-center">
@@ -429,7 +431,15 @@ function ResultDetail({
   )
 }
 
-function TemplateManager({ operatorName, canManage }: { operatorName: string; canManage: boolean }) {
+function TemplateManager({
+  operatorName,
+  operatorId,
+  canManage,
+}: {
+  operatorName: string
+  operatorId: string
+  canManage: boolean
+}) {
   const { t } = useI18n()
   const [templates, setTemplates] = useState<ResultTemplate[]>(() => loadTemplates())
   const [open, setOpen] = useState(false)
@@ -463,9 +473,19 @@ function TemplateManager({ operatorName, canManage }: { operatorName: string; ca
   }
 
   function remove(id: string) {
+    const target = templates.find((x) => x.id === id)
     const next = templates.filter((x) => x.id !== id)
     setTemplates(next)
     saveTemplates(next)
+    if (target) {
+      logDeletion({
+        byUserId: operatorId,
+        byName: operatorName,
+        objectType: "resultTemplate",
+        objectId: id,
+        objectLabel: target.name,
+      })
+    }
   }
 
   return (

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { useI18n, type TKey } from "@/lib/i18n"
 import { useAuth, type Role } from "@/lib/auth"
-import { balanceDue, loadPatients } from "@/data/patients"
+import { activePatients, balanceDue, loadPatients } from "@/data/patients"
 import { buildSettlement, formatIqd, loadSupplierPayments } from "@/data/suppliers"
 import {
   EXPENSE_TYPES,
@@ -11,6 +11,7 @@ import {
   type Expense,
   type ExpenseType,
 } from "@/data/expenses"
+import { logDeletion } from "@/data/deletionLog"
 import { Suppliers } from "@/pages/Suppliers"
 import { IconChart, IconCard, IconClipboard, IconLock } from "@/icons"
 
@@ -194,7 +195,16 @@ function ExpensesPanel({ canDelete }: { canDelete: boolean }) {
                   {canDelete && (
                     <td className="px-3 py-2.5 text-end">
                       <button
-                        onClick={() => setExpenses((prev) => removeExpense(prev, e.id))}
+                        onClick={() => {
+                          logDeletion({
+                            byUserId: currentUser.id,
+                            byName: lang === "ar" ? currentUser.nameAr : currentUser.nameEn,
+                            objectType: "expense",
+                            objectId: e.id,
+                            objectLabel: `${t(`expType_${e.type}` as TKey)} — ${formatIqd(e.amountIqd)} IQD (${e.date})`,
+                          })
+                          setExpenses((prev) => removeExpense(prev, e.id))
+                        }}
                         className="ledger-btn rounded-sm border border-registrar/30 px-2.5 py-1 text-xs text-registrar-deep hover:bg-registrar/5"
                       >
                         {t("expDelete")}
@@ -243,7 +253,7 @@ function ReportsPanel() {
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`)
   const [year, setYear] = useState(now.getFullYear())
 
-  const patients = useMemo(() => loadPatients(), [])
+  const patients = useMemo(() => activePatients(loadPatients()), [])
   const supplierPayments = useMemo(() => loadSupplierPayments(), [])
   const expenses = useMemo(() => loadExpenses(), [])
 

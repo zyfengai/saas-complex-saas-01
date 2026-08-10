@@ -199,3 +199,33 @@ export function IconClock(props: IconProps) {
     </svg>
   )
 }
+
+export function IconPrinter(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M7 8.5V3.5h10v5" />
+      <rect x="4" y="8.5" width="16" height="8" rx="1.3" />
+      <path d="M7 15.5h10V20.5H7Z" />
+    </svg>
+  )
+}
+
+export function IconTrash(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M5 7h14" />
+      <path d="M9.5 7V4.8a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7" />
+      <path d="M7 7l1 13.2a1.5 1.5 0 0 0 1.5 1.4h5a1.5 1.5 0 0 0 1.5-1.4L17 7" />
+      <path d="M10.3 11v6.2M13.7 11v6.2" />
+    </svg>
+  )
+}
+
+export function IconRestore(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 12a8 8 0 1 1 2.5 5.8" />
+      <path d="M4 17.5V13h4.5" />
+    </svg>
+  )
+}

@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { useI18n } from "@/lib/i18n"
 import { useAuth, type Role } from "@/lib/auth"
-import { loadPatients } from "@/data/patients"
+import { activePatients, loadPatients } from "@/data/patients"
 import {
   addSupplierPayment,
   buildSettlement,
@@ -24,7 +24,7 @@ const todayDisplay = () =>
 export function Suppliers() {
   const { t, lang, dir } = useI18n()
   const { currentUser } = useAuth()
-  const patients = useMemo(() => loadPatients(), [])
+  const patients = useMemo(() => activePatients(loadPatients()), [])
   const [payments, setPayments] = useState<SupplierPayment[]>(() => loadSupplierPayments())
   const [query, setQuery] = useState("")
   const [labFilter, setLabFilter] = useState("")
