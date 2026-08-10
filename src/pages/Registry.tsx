@@ -1,0 +1,699 @@
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react"
+import { AnimatePresence, motion } from "framer-motion"
+import { useI18n } from "@/lib/i18n"
+import { useAuth } from "@/lib/auth"
+import {
+  PATIENTS,
+  balanceDue,
+  fullNameAr,
+  fullNameEn,
+  generateFileNo,
+  type Patient,
+} from "@/data/patients"
+import { translateArabicName, transliterateArabic } from "@/lib/transliterate"
+import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconUsers } from "@/icons"
+import { StampSeal } from "@/components/StampSeal"
+
+function currency(n: number) {
+  return n === 0 ? "0.00" : n.toFixed(2)
+}
+
+function toDisplayDate(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })
+}
+
+export function Registry() {
+  const { t, dir } = useI18n()
+  const { currentUser } = useAuth()
+  const [patients, setPatients] = useState<Patient[]>(PATIENTS)
+  const [query, setQuery] = useState("")
+  const [visitFilter, setVisitFilter] = useState("")
+  const [expanded, setExpanded] = useState<string | null>("PMP2025051900007")
+  const [modalMode, setModalMode] = useState<"closed" | "add" | "edit">("closed")
+  const [editTarget, setEditTarget] = useState<Patient | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Patient | null>(null)
+
+  const canEdit = currentUser && ["super_admin", "sub_admin", "staff"].includes(currentUser.role)
+
+  const filtered = useMemo(() => {
+    const list = patients.filter((p) => {
+      const q = query.trim().toLowerCase()
+      const matchesQuery =
+        !q ||
+        fullNameEn(p).toLowerCase().includes(q) ||
+        fullNameAr(p).includes(q) ||
+        p.fileNo.toLowerCase().includes(q) ||
+        p.motherName.toLowerCase().includes(q) ||
+        p.spouseName.toLowerCase().includes(q)
+      const matchesVisit = !visitFilter || p.visitDate === visitFilter
+      return matchesQuery && matchesVisit
+    })
+    // Newest visit date first
+    return list.sort((a, b) => new Date(b.visitDate).getTime() - new Date(a.visitDate).getTime())
+  }, [patients, query, visitFilter])
+
+  function upsertPatient(patient: Patient) {
+    setPatients((prev) => {
+      const idx = prev.findIndex((p) => p.fileNo === patient.fileNo)
+      if (idx >= 0) {
+        const copy = [...prev]
+        copy[idx] = patient
+        return copy
+      }
+      return [patient, ...prev]
+    })
+    setExpanded(patient.fileNo)
+    setModalMode("closed")
+    setEditTarget(null)
+  }
+
+  function deletePatient(fileNo: string) {
+    setPatients((prev) => prev.filter((p) => p.fileNo !== fileNo))
+    setDeleteTarget(null)
+    setExpanded(null)
+  }
+
+  function openAdd() {
+    setEditTarget(null)
+    setModalMode("add")
+  }
+
+  function openEdit(p: Patient) {
+    setEditTarget(p)
+    setModalMode("edit")
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 rounded-sm border border-hairline bg-card p-4 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <span className={`pointer-events-none absolute inset-y-0 flex items-center text-ink-faint ${dir === "rtl" ? "right-3" : "left-3"}`}>
+            <IconSearch width={16} height={16} />
+          </span>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("searchPlaceholder")}
+            className={`ledger-input w-full rounded-sm py-2.5 text-sm ${dir === "rtl" ? "pe-9 ps-3" : "ps-9 pe-3"}`}
+          />
+        </div>
+        <div className="relative">
+          <span className={`pointer-events-none absolute inset-y-0 flex items-center text-ink-faint ${dir === "rtl" ? "right-3" : "left-3"}`}>
+            <IconCalendar width={16} height={16} />
+          </span>
+          <select
+            value={visitFilter}
+            onChange={(e) => setVisitFilter(e.target.value)}
+            className={`ledger-input appearance-none rounded-sm py-2.5 pe-8 text-sm ${dir === "rtl" ? "pe-9 ps-3" : "ps-9 pe-3"}`}
+          >
+            <option value="">{t("filterVisitDate")}</option>
+            {[...new Set(patients.map((p) => p.visitDate))]
+              .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
+              .map((d) => (
+                <option key={d} value={d}>
+                  {toDisplayDate(d)}
+                </option>
+              ))}
+          </select>
+        </div>
+        <button
+          onClick={openAdd}
+          className="ledger-btn flex items-center justify-center gap-2 rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep"
+        >
+          <IconPlus width={16} height={16} />
+          {t("registerNewPatient")}
+        </button>
+      </div>
+
+      <p className="smallcaps text-ink-faint">{t("sortByVisit")}</p>
+
+      {/* Table (desktop) */}
+      <div className="hidden overflow-hidden rounded-sm border border-hairline bg-card md:block">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="smallcaps border-b border-hairline text-ink-faint">
+              <th className="px-4 py-3 text-start font-medium">{t("colFileNo")}</th>
+              <th className="px-4 py-3 text-start font-medium">{t("colPatientEn")}</th>
+              <th className="px-4 py-3 text-start font-medium">{t("colPatientAr")}</th>
+              <th className="px-4 py-3 text-start font-medium">{t("visitDate")}</th>
+              <th className="px-4 py-3 text-end font-medium">{t("colBalance")}</th>
+              {canEdit && <th className="px-4 py-3 text-end font-medium" aria-label="actions" />}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((p) => {
+              const isOpen = expanded === p.fileNo
+              const balance = balanceDue(p)
+              return (
+                <Fragment key={p.fileNo}>
+                  <tr
+                    onClick={() => setExpanded(isOpen ? null : p.fileNo)}
+                    className={`ledger-row border-b border-hairline ${isOpen ? "ledger-row-selected" : ""}`}
+                  >
+                    <td className="px-4 py-3.5 font-mono text-xs text-ink-soft">
+                      <span className="flex items-center gap-1.5">
+                        <IconChevronDown
+                          width={13}
+                          height={13}
+                          className={`shrink-0 text-registrar transition-transform ${isOpen ? "rotate-180" : dir === "rtl" ? "-rotate-90" : "rotate-[-90deg]"}`}
+                        />
+                        {p.fileNo}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-ink">{fullNameEn(p)}</td>
+                    <td className="px-4 py-3.5 font-arabic text-ink" dir="rtl">
+                      {fullNameAr(p)}
+                    </td>
+                    <td className="px-4 py-3.5 text-ink-soft">{toDisplayDate(p.visitDate)}</td>
+                    <td className={`px-4 py-3.5 text-end tabular-nums font-medium ${balance > 0 ? "text-registrar" : "text-ink-soft"}`}>
+                      {currency(balance)}
+                    </td>
+                    {canEdit && (
+                      <td className="px-4 py-3.5 text-end">
+                        <span className="inline-flex gap-2" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={() => openEdit(p)}
+                            className="ledger-btn rounded-sm border border-hairline-strong px-2.5 py-1 text-xs text-ink-soft hover:border-registrar/50 hover:text-registrar-deep"
+                          >
+                            {t("editPatient")}
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(p)}
+                            className="ledger-btn rounded-sm border border-registrar/30 px-2.5 py-1 text-xs text-registrar-deep hover:bg-registrar/5"
+                          >
+                            {t("deletePatient")}
+                          </button>
+                        </span>
+                      </td>
+                    )}
+                  </tr>
+                  <AnimatePresence>
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={canEdit ? 6 : 5} className="border-b border-hairline bg-paper-deep/40 p-0">
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.25, ease: "easeOut" }}
+                            className="overflow-hidden"
+                          >
+                            <PatientDetail patient={p} />
+                          </motion.div>
+                        </td>
+                      </tr>
+                    )}
+                  </AnimatePresence>
+                </Fragment>
+              )
+            })}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={canEdit ? 6 : 5} className="px-4 py-10 text-center text-sm text-ink-faint">
+                  {t("noResults")}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Cards (mobile) */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {filtered.map((p) => {
+          const isOpen = expanded === p.fileNo
+          const balance = balanceDue(p)
+          return (
+            <div key={p.fileNo} className="overflow-hidden rounded-sm border border-hairline bg-card">
+              <button
+                onClick={() => setExpanded(isOpen ? null : p.fileNo)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-start"
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-mono text-xs text-ink-faint">{p.fileNo}</span>
+                  <span className="text-sm text-ink">{fullNameEn(p)}</span>
+                  <span className="font-arabic text-xs text-ink-soft" dir="rtl">
+                    {fullNameAr(p)}
+                  </span>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`text-sm font-medium tabular-nums ${balance > 0 ? "text-registrar" : "text-ink-soft"}`}>
+                    {currency(balance)}
+                  </span>
+                  <IconChevronDown width={14} height={14} className={`text-ink-faint transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                </div>
+              </button>
+              <AnimatePresence>
+                {isOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden border-t border-hairline"
+                  >
+                    <PatientDetail patient={p} />
+                    {canEdit && (
+                      <div className="flex gap-2 border-t border-hairline px-4 py-3">
+                        <button
+                          onClick={() => openEdit(p)}
+                          className="ledger-btn flex-1 rounded-sm border border-hairline-strong py-2 text-xs text-ink-soft"
+                        >
+                          {t("editPatient")}
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(p)}
+                          className="ledger-btn flex-1 rounded-sm border border-registrar/30 py-2 text-xs text-registrar-deep"
+                        >
+                          {t("deletePatient")}
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )
+        })}
+      </div>
+
+      {modalMode !== "closed" && (
+        <PatientFormModal
+          patient={modalMode === "edit" ? editTarget : null}
+          existing={patients}
+          onClose={() => {
+            setModalMode("closed")
+            setEditTarget(null)
+          }}
+          onSubmit={upsertPatient}
+        />
+      )}
+
+      <AnimatePresence>
+        {deleteTarget && (
+          <ConfirmDeleteModal
+            patient={deleteTarget}
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={() => deletePatient(deleteTarget.fileNo)}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+function PatientDetail({ patient: p }: { patient: Patient }) {
+  const { t } = useI18n()
+  const balance = balanceDue(p)
+  const paid = p.payments.reduce((s, x) => s + x.amount, 0)
+  return (
+    <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[132px_1fr]">
+      <div className="flex justify-center text-registrar/70 lg:justify-start">
+        <StampSeal />
+      </div>
+      <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+          <Field label={t("dob")} value={p.dob} />
+          <Field label={t("gender")} value={p.gender} />
+          <Field label={t("mobile")} value={p.mobile} />
+          <Field label={t("motherName")} value={p.motherName} />
+          <Field label={t("spouseName")} value={p.spouseName} />
+          <Field label={t("referredBy")} value={p.referredBy} />
+          <Field label={t("bloodGroup")} value={p.bloodGroup} />
+          <Field label={t("nationalId")} value={p.nationalId} />
+          <Field label={t("occupation")} value={p.occupation} />
+          <Field label={t("address")} value={p.address} />
+          <Field label={t("allergies")} value={p.allergies} />
+          <Field label={t("notes")} value={p.notes} />
+        </div>
+
+        <div className="h-px bg-hairline" />
+
+        {/* Payments */}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="smallcaps text-ink-faint">{t("paymentHistory")}</span>
+            <div className="flex items-center gap-5 text-sm">
+              <span className="text-ink-soft">
+                {t("totalCharged")}: <span className="font-medium tabular-nums text-ink">{currency(p.totalCharged)}</span>
+              </span>
+              <span className="text-ink-soft">
+                {t("amountPaid")}: <span className="font-medium tabular-nums text-ink">{currency(paid)}</span>
+              </span>
+              <span className="text-ink-soft">
+                {t("colBalance")}:{" "}
+                <span className={`font-medium tabular-nums ${balance > 0 ? "text-registrar" : "text-ink"}`}>{currency(balance)}</span>
+              </span>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[420px] border-collapse text-sm">
+              <thead>
+                <tr className="smallcaps text-ink-faint">
+                  <th className="py-1.5 text-start font-medium">{t("colDate")}</th>
+                  <th className="py-1.5 text-start font-medium">{t("colReceiptNo")}</th>
+                  <th className="py-1.5 text-start font-medium">{t("colMethod")}</th>
+                  <th className="py-1.5 text-end font-medium">{t("colAmount")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.payments.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-2 text-ink-faint">
+                      —
+                    </td>
+                  </tr>
+                ) : (
+                  p.payments.map((pay, i) => (
+                    <tr key={i} className="border-t border-hairline">
+                      <td className="py-2 text-ink-soft">{pay.date}</td>
+                      <td className="py-2 font-mono text-xs text-ink-soft">{pay.receiptNo}</td>
+                      <td className="py-2 text-ink-soft">{pay.method}</td>
+                      <td className="py-2 text-end tabular-nums text-ink">{currency(pay.amount)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="h-px bg-hairline" />
+
+        <div className="flex flex-col gap-3">
+          <span className="smallcaps text-ink-faint">{t("recentVisits")}</span>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] border-collapse text-sm">
+              <thead>
+                <tr className="smallcaps text-ink-faint">
+                  <th className="py-1.5 text-start font-medium">{t("colDate")}</th>
+                  <th className="py-1.5 text-start font-medium">{t("colTests")}</th>
+                  <th className="py-1.5 text-start font-medium">{t("colOrderedBy")}</th>
+                  <th className="py-1.5 text-end font-medium">{t("colResultStatus")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.visits.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-2 text-ink-faint">
+                      —
+                    </td>
+                  </tr>
+                ) : (
+                  p.visits.map((v, i) => (
+                    <tr key={i} className="border-t border-hairline">
+                      <td className="py-2 text-ink-soft">{v.date}</td>
+                      <td className="py-2 text-ink">{v.tests}</td>
+                      <td className="py-2 text-ink-soft">{v.orderedBy}</td>
+                      <td className="py-2 text-end">
+                        <span
+                          className={`smallcaps rounded-sm border px-2 py-0.5 ${
+                            v.status === "Completed"
+                              ? "border-registrar/25 text-registrar-deep"
+                              : "border-hairline-strong text-ink-faint"
+                          }`}
+                        >
+                          {v.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <button
+              title="Planned for the next iteration"
+              className="ledger-btn flex items-center gap-2 rounded-sm border border-registrar/40 px-3.5 py-2 text-sm text-registrar-deep hover:bg-registrar/5"
+            >
+              <IconFile width={15} height={15} />
+              {t("openFullFile")}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="smallcaps text-ink-faint">{label}</span>
+      <span className="text-sm text-ink">{value}</span>
+    </div>
+  )
+}
+
+interface PatientFormProps {
+  patient: Patient | null
+  existing: Patient[]
+  onClose: () => void
+  onSubmit: (p: Patient) => void
+}
+
+function PatientFormModal({ patient, existing, onClose, onSubmit }: PatientFormProps) {
+  const { t, dir } = useI18n()
+  const isEdit = !!patient
+
+  const [firstNameAr, setFirstNameAr] = useState(patient?.firstNameAr ?? "")
+  const [lastNameAr, setLastNameAr] = useState(patient?.lastNameAr ?? "")
+  const [firstNameEn, setFirstNameEn] = useState(patient?.firstNameEn ?? "")
+  const [lastNameEn, setLastNameEn] = useState(patient?.lastNameEn ?? "")
+  const [motherName, setMotherName] = useState(patient?.motherName ?? "")
+  const [spouseName, setSpouseName] = useState(patient?.spouseName ?? "")
+  const [dob, setDob] = useState(patient?.dob ?? "")
+  const [visitDate, setVisitDate] = useState(
+    patient?.visitDate ? new Date(patient.visitDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+  )
+  const [referredBy, setReferredBy] = useState(patient?.referredBy ?? "")
+  const [gender, setGender] = useState<"Male" | "Female">(patient?.gender ?? "Male")
+  const [mobile, setMobile] = useState(patient?.mobile ?? "")
+  const [totalCharged, setTotalCharged] = useState(String(patient?.totalCharged ?? 0))
+  const [enEdited, setEnEdited] = useState(isEdit)
+
+  // Auto-translate Arabic names into English as the staff type.
+  useEffect(() => {
+    if (enEdited) return
+    const ar = [firstNameAr, lastNameAr].filter(Boolean).join(" ")
+    if (!ar.trim()) {
+      setFirstNameEn("")
+      setLastNameEn("")
+      return
+    }
+    // quick local transliteration immediately
+    const quick = transliterateArabic(ar).split(" ")
+    setFirstNameEn(quick[0] ?? "")
+    setLastNameEn(quick.slice(1).join(" ") ?? "")
+    const handle = window.setTimeout(async () => {
+      const translated = await translateArabicName(ar)
+      const parts = translated.split(" ")
+      if (!enEdited) {
+        setFirstNameEn(parts[0] ?? "")
+        setLastNameEn(parts.slice(1).join(" ") ?? "")
+      }
+    }, 600)
+    return () => window.clearTimeout(handle)
+  }, [firstNameAr, lastNameAr, enEdited])
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!firstNameAr.trim()) return
+    const fileNo = isEdit ? patient.fileNo : generateFileNo(visitDate, existing)
+    const next: Patient = {
+      fileNo,
+      firstNameAr: firstNameAr.trim(),
+      lastNameAr: lastNameAr.trim(),
+      firstNameEn: firstNameEn.trim(),
+      lastNameEn: lastNameEn.trim(),
+      motherName: motherName.trim() || "-",
+      spouseName: spouseName.trim() || "-",
+      dob: dob.trim() ? toDisplayDate(dob) : "-",
+      visitDate: toDisplayDate(visitDate),
+      referredBy: referredBy.trim() || "-",
+      gender,
+      mobile: mobile.trim() || "-",
+      email: patient?.email ?? "-",
+      address: patient?.address ?? "-",
+      bloodGroup: patient?.bloodGroup ?? "-",
+      nationalId: patient?.nationalId ?? "-",
+      occupation: patient?.occupation ?? "-",
+      allergies: patient?.allergies ?? "None recorded",
+      notes: patient?.notes ?? "-",
+      totalCharged: Number(totalCharged) || 0,
+      payments: patient?.payments ?? [],
+      visits: patient?.visits ?? [],
+    }
+    onSubmit(next)
+  }
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 px-4 py-8" onClick={onClose}>
+      <motion.form
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        className="w-full max-w-2xl rounded-sm border border-hairline bg-card p-6"
+        dir={dir}
+      >
+        <h2 className="font-display text-xl text-ink">
+          {isEdit ? t("editPatient") : t("registerNewPatient")}
+        </h2>
+        {!isEdit && <p className="mt-1 text-xs text-ink-faint">{t("autoFileno")}</p>}
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("firstNameAr")}</span>
+            <input
+              value={firstNameAr}
+              onChange={(e) => {
+                setFirstNameAr(e.target.value)
+                if (!isEdit) setEnEdited(false)
+              }}
+              dir="rtl"
+              className="ledger-input rounded-sm px-3 py-2.5 text-sm font-arabic"
+              autoFocus
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("lastNameAr")}</span>
+            <input
+              value={lastNameAr}
+              onChange={(e) => {
+                setLastNameAr(e.target.value)
+                if (!isEdit) setEnEdited(false)
+              }}
+              dir="rtl"
+              className="ledger-input rounded-sm px-3 py-2.5 text-sm font-arabic"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("firstNameEn")}</span>
+            <input
+              value={firstNameEn}
+              onChange={(e) => {
+                setFirstNameEn(e.target.value)
+                setEnEdited(true)
+              }}
+              className="ledger-input rounded-sm px-3 py-2.5 text-sm"
+            />
+            {!enEdited && <span className="text-[11px] text-ink-faint">{t("autoTranslate")}</span>}
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("lastNameEn")}</span>
+            <input
+              value={lastNameEn}
+              onChange={(e) => {
+                setLastNameEn(e.target.value)
+                setEnEdited(true)
+              }}
+              className="ledger-input rounded-sm px-3 py-2.5 text-sm"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("motherName")}</span>
+            <input value={motherName} onChange={(e) => setMotherName(e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("spouseName")}</span>
+            <input value={spouseName} onChange={(e) => setSpouseName(e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("dob")}</span>
+            <input type="date" value={dob ? new Date(dob).toISOString().slice(0, 10) : ""} onChange={(e) => setDob(e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("visitDate")}</span>
+            <input type="date" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("referredBy")}</span>
+            <input value={referredBy} onChange={(e) => setReferredBy(e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("gender")}</span>
+            <select value={gender} onChange={(e) => setGender(e.target.value as "Male" | "Female")} className="ledger-input rounded-sm px-3 py-2.5 text-sm">
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("mobile")}</span>
+            <input value={mobile} onChange={(e) => setMobile(e.target.value)} className="ledger-input rounded-sm px-3 py-2.5 text-sm" />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="smallcaps text-ink-soft">{t("totalCharged")}</span>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={totalCharged}
+              onChange={(e) => setTotalCharged(e.target.value)}
+              className="ledger-input rounded-sm px-3 py-2.5 text-sm"
+            />
+          </label>
+        </div>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
+            {t("cancel")}
+          </button>
+          <button type="submit" className="ledger-btn rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep">
+            {isEdit ? t("save") : t("registerNewPatient")}
+          </button>
+        </div>
+      </motion.form>
+    </div>
+  )
+}
+
+function ConfirmDeleteModal({
+  patient,
+  onCancel,
+  onConfirm,
+}: {
+  patient: Patient
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const { t, dir } = useI18n()
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/40 px-4" onClick={onCancel}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.97 }}
+        onClick={(e) => e.stopPropagation()}
+        dir={dir}
+        className="w-full max-w-sm rounded-sm border border-hairline bg-card p-6"
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full border border-registrar/30 bg-registrar/5 text-registrar">
+            <IconUsers width={18} height={18} />
+          </span>
+          <div>
+            <h3 className="font-display text-lg text-ink">{t("deletePatient")}</h3>
+            <p className="text-xs text-ink-faint">{fullNameEn(patient)}</p>
+          </div>
+        </div>
+        <p className="mt-4 text-sm text-ink-soft">{t("confirmDelete")}</p>
+        <div className="mt-6 flex justify-end gap-3">
+          <button onClick={onCancel} className="ledger-btn rounded-sm px-4 py-2.5 text-sm text-ink-soft hover:bg-paper-deep">
+            {t("cancel")}
+          </button>
+          <button onClick={onConfirm} className="ledger-btn rounded-sm bg-registrar px-4 py-2.5 text-sm font-medium text-card hover:bg-registrar-deep">
+            {t("confirm")}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  )
+}

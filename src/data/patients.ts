@@ -1,0 +1,199 @@
+export interface PatientVisit {
+  date: string
+  tests: string
+  orderedBy: string
+  status: "Completed" | "In Progress" | "Pending"
+}
+
+export interface Payment {
+  date: string
+  receiptNo: string
+  amount: number
+  method: "Cash" | "Card" | "Insurance"
+}
+
+export interface Patient {
+  /** Format: PMP + YYYYMMDD + running number, e.g. PMP2025051900007. No separators. */
+  fileNo: string
+  firstNameAr: string
+  lastNameAr: string
+  firstNameEn: string
+  lastNameEn: string
+  motherName: string
+  spouseName: string
+  dob: string
+  visitDate: string
+  referredBy: string
+  gender: "Male" | "Female"
+  mobile: string
+  email: string
+  address: string
+  bloodGroup: string
+  nationalId: string
+  occupation: string
+  allergies: string
+  notes: string
+  totalCharged: number
+  payments: Payment[]
+  visits: PatientVisit[]
+}
+
+export function balanceDue(p: Patient): number {
+  const paid = p.payments.reduce((sum, pay) => sum + pay.amount, 0)
+  return Math.max(0, p.totalCharged - paid)
+}
+
+export function fullNameEn(p: Patient): string {
+  return [p.firstNameEn, p.lastNameEn].filter(Boolean).join(" ")
+}
+
+export function fullNameAr(p: Patient): string {
+  return [p.firstNameAr, p.lastNameAr].filter(Boolean).join(" ")
+}
+
+/** Generate the next patient file number: PMP + date (YYYYMMDD) + 5-digit unique number. */
+export function generateFileNo(visitDate: string, existing: Patient[]): string {
+  const d = new Date(visitDate)
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, "0")
+  const dd = String(d.getDate()).padStart(2, "0")
+  const prefix = `PMP${yyyy}${mm}${dd}`
+  const maxSeq = existing
+    .filter((p) => p.fileNo.startsWith(prefix))
+    .map((p) => Number(p.fileNo.slice(prefix.length)) || 0)
+    .reduce((m, n) => Math.max(m, n), 0)
+  return `${prefix}${String(maxSeq + 1).padStart(5, "0")}`
+}
+
+export const PATIENTS: Patient[] = [
+  {
+    fileNo: "PMP2025051900007",
+    firstNameEn: "Omar",
+    lastNameEn: "Abdo",
+    firstNameAr: "عمر",
+    lastNameAr: "عبده",
+    motherName: "Amina Saleh",
+    spouseName: "-",
+    dob: "May 03, 1983",
+    visitDate: "May 19, 2025",
+    referredBy: "Dr. Samer Al-Mutairi",
+    gender: "Male",
+    mobile: "+966 55 123 4567",
+    email: "omar.abdo@example.com",
+    address: "Al Nahda Dist., Jeddah, KSA",
+    bloodGroup: "O+",
+    nationalId: "1082736451",
+    occupation: "Engineer",
+    allergies: "Penicillin",
+    notes: "Fasting required for lipid profile.",
+    totalCharged: 350,
+    payments: [
+      { date: "May 19, 2025", receiptNo: "RCP-20250519-0031", amount: 200, method: "Cash" },
+      { date: "May 19, 2025", receiptNo: "RCP-20250519-0034", amount: 65, method: "Card" },
+    ],
+    visits: [
+      { date: "May 19, 2025", tests: "CBC, HbA1c, Lipid Profile, TSH", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
+      { date: "Feb 11, 2025", tests: "Fasting Glucose", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
+    ],
+  },
+  {
+    fileNo: "PMP2025051800003",
+    firstNameEn: "Noor",
+    lastNameEn: "Saeed",
+    firstNameAr: "نور",
+    lastNameAr: "سعيد",
+    motherName: "Huda Al-Ansari",
+    spouseName: "-",
+    dob: "Sep 19, 1994",
+    visitDate: "May 18, 2025",
+    referredBy: "Dr. Samer Al-Mutairi",
+    gender: "Female",
+    mobile: "+966 54 802 9931",
+    email: "noor.saeed@example.com",
+    address: "Al Rawdah Dist., Jeddah, KSA",
+    bloodGroup: "AB+",
+    nationalId: "1091827364",
+    occupation: "Accountant",
+    allergies: "None recorded",
+    notes: "-",
+    totalCharged: 0,
+    payments: [],
+    visits: [{ date: "May 18, 2025", tests: "Vitamin D, CBC", orderedBy: "Dr. Samer Al-Mutairi", status: "In Progress" }],
+  },
+  {
+    fileNo: "PMP2025051500012",
+    firstNameEn: "Khalid",
+    lastNameEn: "Al-Qahtani",
+    firstNameAr: "خالد",
+    lastNameAr: "القحطاني",
+    motherName: "Munira Al-Dossari",
+    spouseName: "Salwa Al-Harbi",
+    dob: "Jan 08, 1974",
+    visitDate: "May 15, 2025",
+    referredBy: "Dr. Samer Al-Mutairi",
+    gender: "Male",
+    mobile: "+966 56 441 7723",
+    email: "khalid.qahtani@example.com",
+    address: "Al Faisaliyah, Riyadh, KSA",
+    bloodGroup: "A-",
+    nationalId: "1027461839",
+    occupation: "Retired",
+    allergies: "Sulfa drugs",
+    notes: "Diabetic, monitor HbA1c quarterly.",
+    totalCharged: 480,
+    payments: [{ date: "May 15, 2025", receiptNo: "RCP-20250515-0018", amount: 240, method: "Card" }],
+    visits: [
+      { date: "May 15, 2025", tests: "HbA1c, Lipid Profile, Kidney Function", orderedBy: "Dr. Samer Al-Mutairi", status: "Pending" },
+    ],
+  },
+  {
+    fileNo: "PMP2025050200009",
+    firstNameEn: "Fatima",
+    lastNameEn: "Rahman",
+    firstNameAr: "فاطمة",
+    lastNameAr: "الرحمن",
+    motherName: "Layla Ibrahim",
+    spouseName: "Yousef Rahman",
+    dob: "Mar 02, 1996",
+    visitDate: "May 02, 2025",
+    referredBy: "Self-referred",
+    gender: "Female",
+    mobile: "+966 50 774 1120",
+    email: "fatima.rahman@example.com",
+    address: "Al Naseem Dist., Riyadh, KSA",
+    bloodGroup: "B+",
+    nationalId: "1039284710",
+    occupation: "Nurse",
+    allergies: "Penicillin",
+    notes: "-",
+    totalCharged: 120,
+    payments: [{ date: "May 02, 2025", receiptNo: "RCP-20250502-0007", amount: 120, method: "Cash" }],
+    visits: [{ date: "May 02, 2025", tests: "Thyroid Profile", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" }],
+  },
+  {
+    fileNo: "PMP2025042800005",
+    firstNameEn: "Ahmad",
+    lastNameEn: "Hassan",
+    firstNameAr: "أحمد",
+    lastNameAr: "حسن",
+    motherName: "Salma Abdelaziz",
+    spouseName: "Mariam Nader",
+    dob: "Jun 14, 1990",
+    visitDate: "Apr 28, 2025",
+    referredBy: "Dr. Samer Al-Mutairi",
+    gender: "Male",
+    mobile: "+966 55 210 3384",
+    email: "ahmad.hassan@example.com",
+    address: "Al Malaz Dist., Riyadh, KSA",
+    bloodGroup: "A+",
+    nationalId: "1044892371",
+    occupation: "Teacher",
+    allergies: "None recorded",
+    notes: "Prefers morning appointments.",
+    totalCharged: 320,
+    payments: [{ date: "Apr 28, 2025", receiptNo: "RCP-20250428-0003", amount: 200, method: "Cash" }],
+    visits: [
+      { date: "Apr 28, 2025", tests: "CBC, Liver Function", orderedBy: "Dr. Samer Al-Mutairi", status: "Completed" },
+    ],
+  },
+]

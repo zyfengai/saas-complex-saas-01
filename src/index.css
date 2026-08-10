@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f5f1e8;
+  --color-paper-deep: #ece5d5;
+  --color-card: #fbf8f1;
+  --color-ink: #1b1712;
+  --color-ink-soft: #4a4238;
+  --color-ink-faint: #8a7f70;
+  --color-registrar: #b3352b;
+  --color-registrar-deep: #93291f;
+  --color-hairline: #ddd5c3;
+  --color-hairline-strong: #c4b9a3;
+
+  --font-display: "Playfair Display", "IBM Plex Sans Arabic", Georgia, serif;
+  --font-body: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--color-paper);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  background-image: radial-gradient(rgba(27, 23, 18, 0.028) 1px, transparent 1px);
+  background-size: 4px 4px;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+}
+
+[dir="rtl"] body {
+  font-family: var(--font-arabic);
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+.smallcaps {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+[dir="rtl"] .smallcaps {
+  letter-spacing: 0.01em;
+  text-transform: none;
+  font-size: 0.75rem;
+}
+
+.ledger-input {
+  background: var(--color-card);
+  border: 1px solid var(--color-hairline-strong);
+  color: var(--color-ink);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.ledger-input::placeholder {
+  color: var(--color-ink-faint);
+}
+.ledger-input:focus-visible {
+  outline: none;
+  border-color: var(--color-registrar);
+  box-shadow: 0 0 0 3px rgba(179, 53, 43, 0.14);
+}
+
+.ledger-btn {
+  transition: background-color 160ms ease, transform 120ms ease, box-shadow 160ms ease;
+}
+.ledger-btn:active {
+  transform: translateY(1px);
+}
+
+.ledger-row {
+  transition: background-color 140ms ease;
+  cursor: pointer;
+}
+.ledger-row:hover {
+  background-color: rgba(179, 53, 43, 0.04);
+}
+.ledger-row-selected,
+.ledger-row-selected:hover {
+  background-color: rgba(179, 53, 43, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
