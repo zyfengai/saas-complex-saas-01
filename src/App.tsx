@@ -6,9 +6,10 @@ import { UserGate } from "@/screens/UserGate"
 import { LockedGate } from "@/screens/LockedGate"
 import { Shell } from "@/layout/Shell"
 import { Registry } from "@/pages/Registry"
+import { Results } from "@/pages/Results"
 import { Placeholder } from "@/pages/Placeholder"
 import { Settings } from "@/pages/Settings"
-import { IconTestTube, IconClipboard, IconCard, IconChart } from "@/icons"
+import { IconTestTube, IconCard, IconChart } from "@/icons"
 
 function Gate() {
   const { phase, currentUser } = useAuth()
@@ -43,13 +44,7 @@ function Gate() {
         />
         <Route
           path="results"
-          element={
-            modules.includes("results") ? (
-              <Placeholder titleKey="navResults" icon={IconClipboard} />
-            ) : (
-              <Navigate to={`/${firstModule}`} replace />
-            )
-          }
+          element={modules.includes("results") ? <Results /> : <Navigate to={`/${firstModule}`} replace />}
         />
         <Route
           path="payments"

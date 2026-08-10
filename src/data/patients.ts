@@ -88,6 +88,28 @@ export function generateFileNo(visitDate: string, existing: Patient[]): string {
   return `${prefix}${String(maxSeq + 1).padStart(5, "0")}`
 }
 
+const PATIENTS_KEY = "alshifa.patients.v1"
+
+/** Patients are persisted in localStorage so registry edits survive reloads
+ *  and stay consistent with the results page. Seeds from PATIENTS once. */
+export function loadPatients(): Patient[] {
+  try {
+    const raw = localStorage.getItem(PATIENTS_KEY)
+    if (raw) return JSON.parse(raw) as Patient[]
+  } catch {
+    /* fall through */
+  }
+  return PATIENTS
+}
+
+export function savePatients(patients: Patient[]) {
+  try {
+    localStorage.setItem(PATIENTS_KEY, JSON.stringify(patients))
+  } catch {
+    /* storage full or unavailable — in-memory state still works */
+  }
+}
+
 export const PATIENTS: Patient[] = [
   {
     fileNo: "PMP2025051900007",

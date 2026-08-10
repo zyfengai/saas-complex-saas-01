@@ -3,15 +3,17 @@ import { AnimatePresence, motion } from "framer-motion"
 import { useI18n } from "@/lib/i18n"
 import { useAuth } from "@/lib/auth"
 import {
-  PATIENTS,
   balanceDue,
   familyMembers,
   fullNameAr,
   fullNameEn,
   generateFileNo,
+  loadPatients,
+  savePatients,
   type Patient,
   type Payment,
 } from "@/data/patients"
+import { appendResultForVisit, loadResults, saveResults } from "@/data/results"
 import { translateArabicName, transliterateArabic } from "@/lib/transliterate"
 import { IconSearch, IconCalendar, IconPlus, IconFile, IconChevronDown, IconUsers, IconTestTube } from "@/icons"
 import { StampSeal } from "@/components/StampSeal"
@@ -31,7 +33,14 @@ function toDisplayDate(iso: string): string {
 export function Registry() {
   const { t, dir } = useI18n()
   const { currentUser } = useAuth()
-  const [patients, setPatients] = useState<Patient[]>(PATIENTS)
+  const [patients, setPatientsState] = useState<Patient[]>(() => loadPatients())
+  const setPatients = (updater: (prev: Patient[]) => Patient[]) => {
+    setPatientsState((prev) => {
+      const next = updater(prev)
+      savePatients(next)
+      return next
+    })
+  }
   const [query, setQuery] = useState("")
   const [visitFilter, setVisitFilter] = useState("")
   const [expanded, setExpanded] = useState<string | null>("PMP2025051900007")
@@ -348,6 +357,15 @@ export function Registry() {
           onSaved={(updated) => {
             upsertPatient(updated)
             setVisitTarget(null)
+            // Create the linked lab result record for this visit.
+            const newVisit = updated.visits[0]
+            if (newVisit && currentUser) {
+              const existing = loadResults(patients)
+              saveResults([
+                ...existing,
+                appendResultForVisit(updated, newVisit, { id: currentUser.id, name: currentUser.nameEn }),
+              ])
+            }
             // Offer the receipt right away for the payment just recorded.
             const newPayment = updated.payments[updated.payments.length - 1]
             if (newPayment) setReceiptTarget({ patient: updated, payment: newPayment })
