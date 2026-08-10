@@ -7,7 +7,7 @@ import { LockedGate } from "@/screens/LockedGate"
 import { Shell } from "@/layout/Shell"
 import { Registry } from "@/pages/Registry"
 import { Results } from "@/pages/Results"
-import { Suppliers } from "@/pages/Suppliers"
+import { Finance } from "@/pages/Finance"
 import { Placeholder } from "@/pages/Placeholder"
 import { Settings } from "@/pages/Settings"
 import { IconTestTube, IconCard } from "@/icons"
@@ -60,7 +60,7 @@ function Gate() {
         <Route
           path="finance"
           element={
-            modules.includes("finance") ? <Suppliers /> : <Navigate to={`/${firstModule}`} replace />
+            modules.includes("finance") ? <Finance /> : <Navigate to={`/${firstModule}`} replace />
           }
         />
         <Route
